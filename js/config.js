@@ -39,6 +39,27 @@ function normalizeDateISO(val) {
   return str;
 }
 
+function formatDateLongID(val) {
+  const iso = normalizeDateISO(val);
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return String(val || '');
+
+  const [, year, month, day] = match;
+  const date = new Date(Number(year), Number(month) - 1, Number(day));
+  if (date.getFullYear() !== Number(year) ||
+      date.getMonth() !== Number(month) - 1 ||
+      date.getDate() !== Number(day)) {
+    return iso;
+  }
+
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  }).format(date);
+}
+
 function getApiUrl() {
   const saved = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.API_URL);
   if (saved) return saved;

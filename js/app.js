@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Status Gerigi Tersembunyi & Visibilitas Tombol Admin (Admin Synced)
   const btnSettings = document.getElementById('btnSettings');
+  const btnAdminLogout = document.getElementById('btnAdminLogout');
   const headerTrigger = document.getElementById('appHeaderTrigger') || document.querySelector('.topbar > div');
   let adminGearUnlocked = false;
   let tapCount = 0;
@@ -44,6 +45,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       btnSettings.classList.toggle('hidden', !adminGearUnlocked);
     }
 
+    btnAdminLogout?.classList.toggle('hidden', !(isSynced && Boolean(sessionPin)));
     document.body.classList.toggle('is-synced-admin', isSynced && Boolean(sessionPin));
   }
 
@@ -77,6 +79,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Modal Pengaturan URL & PIN Edit
   const modal = document.getElementById('settingsModal');
   let pendingPinResolver = null;
+
+  btnAdminLogout?.addEventListener('click', () => {
+    clearSessionPin();
+    adminGearUnlocked = false;
+    if (pendingPinResolver) {
+      pendingPinResolver(null);
+      pendingPinResolver = null;
+      modal.close();
+    }
+    updateAdminUiState();
+    showToast('Anda telah keluar dari mode admin.');
+  });
 
   window.promptPinForEdit = function () {
     return new Promise((resolve) => {

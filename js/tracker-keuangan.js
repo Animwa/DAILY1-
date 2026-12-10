@@ -8,7 +8,7 @@ const TrackerKeuanganModule = {
 
   init() {
     document.getElementById('finTanggal').value = getTodayISO();
-    document.getElementById('selectedDateLabel').textContent = this.selectedDate;
+    document.getElementById('selectedDateLabel').textContent = formatDateLongID(this.selectedDate);
     document.getElementById('habitDatePicker').value = this.habitSelectedDate;
     document.getElementById('habitMonthPicker').value = this.habitSelectedMonth;
 
@@ -232,7 +232,7 @@ const TrackerKeuanganModule = {
       btn.textContent = day;
       btn.addEventListener('click', () => {
         this.selectedDate = iso;
-        document.getElementById('selectedDateLabel').textContent = iso;
+        document.getElementById('selectedDateLabel').textContent = formatDateLongID(iso);
         this.renderCalendar();
       });
       grid.appendChild(btn);
@@ -317,7 +317,7 @@ const TrackerKeuanganModule = {
       const delBtn = this.createDeleteBtn('Habit', habit.id);
       adminActions.append(editBtn, delBtn);
 
-      top.append(checkLabel, adminActions);
+      top.appendChild(checkLabel);
       card.appendChild(top);
 
       if (habit.catatan_admin) {
@@ -329,8 +329,11 @@ const TrackerKeuanganModule = {
 
       const statusBadge = document.createElement('span');
       statusBadge.className = 'badge';
-      statusBadge.textContent = isDone ? `Sudah dilaksanakan (${targetDate})` : `Belum dilaksanakan (${targetDate})`;
+      statusBadge.textContent = isDone
+        ? `Sudah dilaksanakan (${formatDateLongID(targetDate)})`
+        : `Belum dilaksanakan (${formatDateLongID(targetDate)})`;
       card.appendChild(statusBadge);
+      card.appendChild(adminActions);
 
       // Catatan pelaksanaan oleh viewer (tanpa PIN admin)
       const noteRow = document.createElement('div');
@@ -404,8 +407,12 @@ const TrackerKeuanganModule = {
 
     document.getElementById('habitMonthlyPctBadge').textContent = `${pct}%`;
     document.getElementById('habitMonthlyBar').style.width = `${pct}%`;
+    const monthLabel = new Intl.DateTimeFormat('id-ID', {
+      month: 'long',
+      year: 'numeric'
+    }).format(new Date(yearNum, monthNum - 1, 1));
     document.getElementById('habitMonthlySummary').textContent =
-      `${completedLogs.length} pelaksanaan tercatat di bulan ${monthStr} (${habits.length} habit × ${daysInMonth} hari)`;
+      `${completedLogs.length} pelaksanaan tercatat di bulan ${monthLabel} (${habits.length} habit × ${daysInMonth} hari)`;
 
     const groupedByDate = {};
     recapLogs.forEach(l => {
@@ -435,7 +442,7 @@ const TrackerKeuanganModule = {
       const head = document.createElement('strong');
       head.style.fontSize = '0.84rem';
       const completedCount = groupedByDate[dateKey].filter(entry => entry.selesai).length;
-      head.textContent = `${dateKey} (${completedCount} habit selesai)`;
+      head.textContent = `${formatDateLongID(dateKey)} (${completedCount} habit selesai)`;
       box.appendChild(head);
 
       groupedByDate[dateKey].forEach(entry => {

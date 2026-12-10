@@ -109,7 +109,7 @@ const SheetsAPI = {
     }
   },
 
-  // Edit data admin (create/update/delete): wajib PIN yang aktif pada tanggal hari ini
+  // Mutasi admin wajib PIN; penambahan transaksi dan item cepat boleh tanpa PIN.
   async mutate(sheet, action, payload = {}, id = null) {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
@@ -117,13 +117,17 @@ const SheetsAPI = {
       return { ok: false };
     }
 
-    let pin = getSessionPin();
-    if (!pin && typeof window.promptPinForEdit === 'function') {
-      pin = await window.promptPinForEdit();
-    }
-    if (!pin) {
-      showToast('PIN diperlukan untuk menyimpan perubahan.');
-      return { ok: false };
+    const requiresPin = !(action === 'create' && ['Keuangan', 'Catatan'].includes(sheet));
+    let pin = '';
+    if (requiresPin) {
+      pin = getSessionPin();
+      if (!pin && typeof window.promptPinForEdit === 'function') {
+        pin = await window.promptPinForEdit();
+      }
+      if (!pin) {
+        showToast('PIN diperlukan untuk menyimpan perubahan.');
+        return { ok: false };
+      }
     }
 
     try {
@@ -131,15 +135,17 @@ const SheetsAPI = {
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ pin, sheet, action, payload, id })
+        body: JSON.stringify({ ...(pin ? { pin } : {}), sheet, action, payload, id })
       });
       const json = await res.json();
       if (!json.ok) {
-        clearSessionPin();
-        window.updateAdminUiState?.();
+        if (requiresPin) {
+          clearSessionPin();
+          window.updateAdminUiState?.();
+        }
         showToast(json.error || 'PIN tidak valid.');
       } else {
-        setSessionPinForToday(pin);
+        if (pin) setSessionPinForToday(pin);
         this.isSynced = true;
         window.updateAdminUiState?.();
       }

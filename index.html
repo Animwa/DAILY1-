@@ -23,6 +23,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" class="icon-btn" id="btnSync" title="Sinkronkan Data" aria-label="Sinkronkan">↻</button>
+        <button type="button" class="btn-secondary sm hidden" id="btnAdminLogout">Keluar Admin</button>
         <button type="button" class="icon-btn hidden" id="btnSettings" title="Pengaturan URL & PIN" aria-label="Pengaturan">⚙</button>
       </div>
     </header>
@@ -112,7 +113,7 @@
           <div class="card">
             <div class="card-header">
               <h2 class="section-title">Doa Pribadi (Google Sheets)</h2>
-              <button type="button" class="btn-primary sm" id="btnOpenDoaForm">+ Tambah Doa</button>
+              <button type="button" class="btn-primary sm admin-only-block" id="btnOpenDoaForm">+ Tambah Doa</button>
             </div>
             <div class="form-row">
               <input type="search" id="doaSearchInput" class="input" placeholder="Cari judul atau arti doa..." />
@@ -127,7 +128,7 @@
             </div>
           </div>
 
-          <form id="formDoa" class="card hidden">
+          <form id="formDoa" class="card hidden admin-only-block">
             <h3 class="section-title">Simpan Doa Baru</h3>
             <input type="text" id="doaJudul" class="input" placeholder="Judul Doa (misal: Doa Sebelum Belajar)" required />
             <select id="doaKategori" class="input">
@@ -190,7 +191,7 @@
             </div>
             <div class="calendar-grid" id="calendarGrid"></div>
           </div>
-          <form id="formKalender" class="card">
+          <form id="formKalender" class="card admin-only-block">
             <span class="card-label">Agenda Tanggal: <strong id="selectedDateLabel"></strong></span>
             <input type="text" id="calJudul" class="input" placeholder="Judul agenda / kegiatan hari ini" required />
             <textarea id="calCatatan" class="input" rows="2" placeholder="Detail agenda atau catatan..." required></textarea>
@@ -245,7 +246,7 @@
 
         <!-- Target -->
         <div id="tr-target" class="sub-panel">
-          <form id="formTarget" class="card">
+          <form id="formTarget" class="card admin-only-block">
             <h2 class="section-title">Tambah Target</h2>
             <input type="text" id="targetJudul" class="input" placeholder="Nama target (misal: Selesaikan Bab 3 Skripsi)" required />
             <div class="form-row">
@@ -355,7 +356,7 @@
   <dialog id="settingsModal" class="modal">
     <form method="dialog" class="modal-box" id="settingsForm">
       <h2 class="section-title">Pengaturan & PIN Edit</h2>
-      <p class="card-sub">Membaca data dan mengisi checklist habit harian tidak butuh PIN. PIN berlaku selama hari ini hingga ganti hari atau tab ditutup.</p>
+      <p class="card-sub">Membaca data, mengisi checklist habit, menyimpan transaksi, dan menambah item cepat tidak butuh PIN. PIN admin diperlukan untuk mengelola data lainnya dan berlaku sampai hari ini atau tab ditutup.</p>
       <label class="field-label">URL Web App Google Apps Script</label>
       <input type="url" id="cfgApiUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec" required />
       <label class="field-label">PIN Edit (Aktif untuk hari ini saja)</label>
