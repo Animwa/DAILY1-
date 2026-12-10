@@ -109,7 +109,7 @@ const SheetsAPI = {
     }
   },
 
-  // Mutasi admin wajib PIN; penambahan transaksi dan item cepat boleh tanpa PIN.
+  // Mutasi admin wajib PIN; penambahan target, transaksi, dan item cepat boleh tanpa PIN.
   async mutate(sheet, action, payload = {}, id = null) {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
@@ -117,7 +117,7 @@ const SheetsAPI = {
       return { ok: false };
     }
 
-    const requiresPin = !(action === 'create' && ['Keuangan', 'Catatan'].includes(sheet));
+    const requiresPin = !(action === 'create' && ['Target', 'Keuangan', 'Catatan'].includes(sheet));
     let pin = '';
     if (requiresPin) {
       pin = getSessionPin();

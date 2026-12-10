@@ -507,7 +507,7 @@ const TrackerKeuanganModule = {
     }
 
     targets.forEach(t => {
-      const dateStr = normalizeDateISO(t.tenggat) || 'Tanpa tanggal';
+      const dateStr = formatDateLongID(t.tenggat) || 'Tanpa tanggal';
       container.appendChild(
         this.createSimpleCard(t.judul || 'Target', `Tanggal Target: ${dateStr}`, 'Target', t.id)
       );
