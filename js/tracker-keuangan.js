@@ -381,8 +381,12 @@ const TrackerKeuanganModule = {
   renderHabitMonthlyRecap() {
     const monthStr = this.habitSelectedMonth || getCurrentMonthISO();
     const habits = SheetsAPI.state.Habit || [];
-    const logs = (SheetsAPI.state.HabitLog || []).filter(
-      l => normalizeDateISO(l.tanggal).startsWith(monthStr) && l.status === 'done'
+    const monthlyLogs = (SheetsAPI.state.HabitLog || []).filter(
+      l => normalizeDateISO(l.tanggal).startsWith(monthStr)
+    );
+    const completedLogs = monthlyLogs.filter(l => l.status === 'done');
+    const recapLogs = monthlyLogs.filter(
+      l => l.status === 'done' || String(l.catatan_viewer || '').trim()
     );
 
     const habitMap = {};
@@ -396,20 +400,21 @@ const TrackerKeuanganModule = {
     const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
 
     const totalPossible = habits.length * daysInMonth;
-    const pct = totalPossible > 0 ? Math.min(100, Math.round((logs.length / totalPossible) * 100)) : 0;
+    const pct = totalPossible > 0 ? Math.min(100, Math.round((completedLogs.length / totalPossible) * 100)) : 0;
 
     document.getElementById('habitMonthlyPctBadge').textContent = `${pct}%`;
     document.getElementById('habitMonthlyBar').style.width = `${pct}%`;
     document.getElementById('habitMonthlySummary').textContent =
-      `${logs.length} pelaksanaan tercatat di bulan ${monthStr} (${habits.length} habit × ${daysInMonth} hari)`;
+      `${completedLogs.length} pelaksanaan tercatat di bulan ${monthStr} (${habits.length} habit × ${daysInMonth} hari)`;
 
     const groupedByDate = {};
-    logs.forEach(l => {
+    recapLogs.forEach(l => {
       const d = normalizeDateISO(l.tanggal);
       if (!groupedByDate[d]) groupedByDate[d] = [];
       const hName = habitMap[String(l.habit_id).trim()] || 'Kegiatan';
       groupedByDate[d].push({
         nama: hName,
+        selesai: l.status === 'done',
         catatan: l.catatan_viewer ? String(l.catatan_viewer).trim() : ''
       });
     });
@@ -429,15 +434,17 @@ const TrackerKeuanganModule = {
 
       const head = document.createElement('strong');
       head.style.fontSize = '0.84rem';
-      head.textContent = `${dateKey} (${groupedByDate[dateKey].length} habit selesai)`;
+      const completedCount = groupedByDate[dateKey].filter(entry => entry.selesai).length;
+      head.textContent = `${dateKey} (${completedCount} habit selesai)`;
       box.appendChild(head);
 
       groupedByDate[dateKey].forEach(entry => {
         const p = document.createElement('p');
         p.className = 'recap-item';
+        const statusMark = entry.selesai ? '✓' : '•';
         p.textContent = entry.catatan
-          ? `✓ ${entry.nama} — "${entry.catatan}"`
-          : `✓ ${entry.nama}`;
+          ? `${statusMark} ${entry.nama} — ${entry.catatan}`
+          : `${statusMark} ${entry.nama}`;
         box.appendChild(p);
       });
 
