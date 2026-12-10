@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function updateAdminUiState() {
     const apiUrl = typeof getApiUrl === 'function' ? getApiUrl().trim() : '';
     const sessionPin = typeof getSessionPin === 'function' ? getSessionPin().trim() : '';
-    const isSynced = Boolean(apiUrl) && Boolean(window.SheetsAPI && SheetsAPI.isSynced);
+    const isSynced = Boolean(apiUrl) && Boolean(SheetsAPI && SheetsAPI.isSynced);
 
     if (btnSettings) {
       btnSettings.classList.toggle('hidden', !adminGearUnlocked);
