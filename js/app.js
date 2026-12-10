@@ -1,45 +1,49 @@
-(() => {
-  const btnSettings = document.getElementById('btnSettings');
-  const settingsModal = document.getElementById('settingsModal');
-  const settingsForm = document.getElementById('settingsForm');
-  const btnCloseSettings = document.getElementById('btnCloseSettings');
-  const cfgApiUrl = document.getElementById('cfgApiUrl');
-  const cfgPin = document.getElementById('cfgPin');
-  const cfgBudget = document.getElementById('cfgBudget');
-  const headerTrigger = document.getElementById('appHeaderTrigger');
-  const headerTitle = document.getElementById('headerTitle');
-  const headerDate = document.getElementById('headerDate');
+document.addEventListener('DOMContentLoaded', async () => {
+  const dateFmt = new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  });
+  document.getElementById('headerDate').textContent = dateFmt.format(new Date());
 
+  // Navigasi Bottom Tab Bar
+  const navItems = document.querySelectorAll('.nav-item');
+  const tabPanels = document.querySelectorAll('.tab-panel');
+  navItems.forEach(btn => {
+    btn.addEventListener('click', () => {
+      navItems.forEach(n => n.classList.remove('active'));
+      tabPanels.forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      document.getElementById('headerTitle').textContent = btn.dataset.title;
+    });
+  });
+
+  // Navigasi Sub-Tab
+  document.querySelectorAll('.sub-tab').forEach(subBtn => {
+    subBtn.addEventListener('click', () => {
+      const parent = subBtn.closest('.tab-panel');
+      parent.querySelectorAll('.sub-tab').forEach(b => b.classList.remove('active'));
+      parent.querySelectorAll('.sub-panel').forEach(p => p.classList.remove('active'));
+      subBtn.classList.add('active');
+      parent.querySelector(`#${subBtn.dataset.sub}`).classList.add('active');
+    });
+  });
+
+  // Status Gerigi Tersembunyi & Visibilitas Tombol Hapus (Admin Synced)
+  const btnSettings = document.getElementById('btnSettings');
+  const headerTrigger = document.getElementById('appHeaderTrigger') || document.querySelector('.topbar > div');
   let adminGearUnlocked = false;
   let tapCount = 0;
   let tapTimer = null;
-
-  function renderHeaderDate() {
-    if (!headerDate) return;
-    try {
-      const now = new Date();
-      headerDate.textContent = now.toLocaleDateString('id-ID', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      });
-    } catch (_) {
-      headerDate.textContent = new Date().toISOString().slice(0, 10);
-    }
-  }
 
   function updateAdminUiState() {
     const apiUrl = typeof getApiUrl === 'function' ? getApiUrl().trim() : '';
     const sessionPin = typeof getSessionPin === 'function' ? getSessionPin().trim() : '';
     const isSynced = Boolean(apiUrl) && Boolean(window.SheetsAPI && SheetsAPI.isSynced);
 
-    // Ikon gerigi tetap tersembunyi di landing page sampai pemicu rahasia dibuka
     if (btnSettings) {
       btnSettings.classList.toggle('hidden', !adminGearUnlocked);
     }
 
-    // Tulisan/tombol hapus hanya tampil jika sudah tersinkronisasi ke Spreadsheet & PIN sesi aktif
     document.body.classList.toggle('is-synced-admin', isSynced && Boolean(sessionPin));
   }
 
@@ -48,7 +52,6 @@
     updateAdminUiState();
   }
 
-  // Pemicu rahasia 1: 5x tap pada judul/tanggal header dalam 1,5 detik
   headerTrigger?.addEventListener('click', () => {
     tapCount += 1;
     clearTimeout(tapTimer);
@@ -62,7 +65,6 @@
     }
   });
 
-  // Pemicu rahasia 2: kombinasi Ctrl + Alt + M
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'm') {
       e.preventDefault();
@@ -70,103 +72,85 @@
     }
   });
 
-  // Navigasi tab bawah
-  document.querySelectorAll('.nav-item').forEach((navBtn) => {
-    navBtn.addEventListener('click', () => {
-      const targetTab = navBtn.getAttribute('data-tab');
-      const titleText = navBtn.getAttribute('data-title');
-
-      document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
-      navBtn.classList.add('active');
-
-      document.querySelectorAll('.tab-panel').forEach((panel) => {
-        panel.classList.toggle('active', panel.id === `tab-${targetTab}`);
-      });
-
-      if (headerTitle && titleText) {
-        headerTitle.textContent = titleText;
-      }
-    });
-  });
-
-  // Sub-tab navigasi
-  document.querySelectorAll('.sub-nav').forEach((subNav) => {
-    subNav.addEventListener('click', (e) => {
-      const btn = e.target.closest('.sub-tab');
-      if (!btn) return;
-      const subId = btn.getAttribute('data-sub');
-      const parentSection = subNav.parentElement;
-
-      subNav.querySelectorAll('.sub-tab').forEach((t) => t.classList.remove('active'));
-      btn.classList.add('active');
-
-      parentSection?.querySelectorAll('.sub-panel').forEach((sp) => {
-        sp.classList.toggle('active', sp.id === subId);
-      });
-    });
-  });
-
-  // Modal pengaturan
-  btnSettings?.addEventListener('click', () => {
-    if (!settingsModal) return;
-    if (cfgApiUrl && typeof getApiUrl === 'function') {
-      cfgApiUrl.value = getApiUrl();
-    }
-    if (cfgPin && typeof getSessionPin === 'function') {
-      cfgPin.value = getSessionPin();
-    }
-    if (cfgBudget && window.APP_CONFIG?.STORAGE_KEYS?.BUDGET) {
-      cfgBudget.value = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.BUDGET) || '2000000';
-    }
-    if (typeof settingsModal.showModal === 'function') {
-      settingsModal.showModal();
-    } else {
-      settingsModal.setAttribute('open', '');
-    }
-  });
-
-  btnCloseSettings?.addEventListener('click', () => {
-    if (!settingsModal) return;
-    if (typeof settingsModal.close === 'function') {
-      settingsModal.close();
-    } else {
-      settingsModal.removeAttribute('open');
-    }
-  });
-
-  settingsForm?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (cfgApiUrl && window.APP_CONFIG?.STORAGE_KEYS?.API_URL) {
-      localStorage.setItem(APP_CONFIG.STORAGE_KEYS.API_URL, cfgApiUrl.value.trim());
-    }
-    if (cfgPin && window.APP_CONFIG?.STORAGE_KEYS?.SESSION_PIN) {
-      const pinVal = cfgPin.value.trim();
-      if (pinVal) {
-        sessionStorage.setItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN, pinVal);
-      } else {
-        sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
-      }
-    }
-    if (cfgBudget && window.APP_CONFIG?.STORAGE_KEYS?.BUDGET) {
-      localStorage.setItem(APP_CONFIG.STORAGE_KEYS.BUDGET, cfgBudget.value.trim() || '2000000');
-    }
-    updateAdminUiState();
-    if (settingsModal) {
-      if (typeof settingsModal.close === 'function') {
-        settingsModal.close();
-      } else {
-        settingsModal.removeAttribute('open');
-      }
-    }
-  });
-
   window.updateAdminUiState = updateAdminUiState;
 
-  document.addEventListener('DOMContentLoaded', () => {
-    renderHeaderDate();
-    updateAdminUiState();
+  // Modal Pengaturan URL, PIN Edit & Anggaran
+  const modal = document.getElementById('settingsModal');
+  let pendingPinResolver = null;
+
+  window.promptPinForEdit = function () {
+    return new Promise((resolve) => {
+      pendingPinResolver = resolve;
+      document.getElementById('cfgApiUrl').value = getApiUrl();
+      document.getElementById('cfgPin').value = '';
+      document.getElementById('cfgBudget').value = getBudgetLimit();
+      modal.showModal();
+    });
+  };
+
+  btnSettings?.addEventListener('click', () => {
+    document.getElementById('cfgApiUrl').value = getApiUrl();
+    document.getElementById('cfgPin').value = getSessionPin();
+    document.getElementById('cfgBudget').value = getBudgetLimit();
+    modal.showModal();
   });
 
-  renderHeaderDate();
+  document.getElementById('btnCloseSettings').addEventListener('click', () => {
+    modal.close();
+    updateAdminUiState();
+    if (pendingPinResolver) {
+      pendingPinResolver(null);
+      pendingPinResolver = null;
+    }
+  });
+
+  document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pinVal = document.getElementById('cfgPin').value.trim();
+    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.API_URL, document.getElementById('cfgApiUrl').value.trim());
+    if (pinVal) {
+      sessionStorage.setItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN, pinVal);
+    } else {
+      sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+    }
+    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.BUDGET_LIMIT, document.getElementById('cfgBudget').value);
+    modal.close();
+    updateAdminUiState();
+
+    if (pendingPinResolver) {
+      const resolve = pendingPinResolver;
+      pendingPinResolver = null;
+      resolve(pinVal || null);
+    } else {
+      await fullSync();
+    }
+  });
+
+  document.getElementById('btnSync').addEventListener('click', () => fullSync());
+
+  // Inisialisasi Modul
+  SheetsAPI.loadCache();
+  DoaCustomModule.init();
+  TrackerKeuanganModule.init();
+  DoaCustomModule.render();
+  TrackerKeuanganModule.renderAll();
+
+  QuranModule.init();
+  KiblatCuacaModule.init();
+
   updateAdminUiState();
-})();
+
+  // Baca data tanpa PIN saat startup jika URL sudah tersedia
+  if (getApiUrl()) {
+    await fullSync();
+  }
+});
+
+async function fullSync() {
+  const ok = await SheetsAPI.syncAll();
+  if (ok) {
+    DoaCustomModule.render();
+    TrackerKeuanganModule.renderAll();
+  }
+  window.updateAdminUiState?.();
+}
