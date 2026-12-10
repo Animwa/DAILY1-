@@ -23,7 +23,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" class="icon-btn" id="btnSync" title="Sinkronkan Data" aria-label="Sinkronkan">↻</button>
-        <button type="button" class="icon-btn hidden" id="btnSettings" title="Pengaturan URL, PIN & Anggaran" aria-label="Pengaturan">⚙</button>
+        <button type="button" class="icon-btn hidden" id="btnSettings" title="Pengaturan URL & PIN" aria-label="Pengaturan">⚙</button>
       </div>
     </header>
 
@@ -222,7 +222,7 @@
               <label for="habitDatePicker" class="field-label" style="white-space: nowrap;">Tanggal:</label>
               <input type="date" id="habitDatePicker" class="input" />
             </div>
-            <p class="card-sub">Centang kegiatan yang sudah dilakukan dan isi catatan pelaksanaan harian (dapat diisi tanpa PIN).</p>
+            <p class="card-sub">Centang kegiatan yang sudah dilakukan dan isi catatan pelaksanaan harian.</p>
           </div>
 
           <div id="habitListContainer" class="stack"></div>
@@ -351,7 +351,7 @@
     </nav>
   </div>
 
-  <!-- Modal Pengaturan URL Apps Script, PIN Edit & Anggaran -->
+  <!-- Modal Pengaturan URL Apps Script & PIN Edit -->
   <dialog id="settingsModal" class="modal">
     <form method="dialog" class="modal-box" id="settingsForm">
       <h2 class="section-title">Pengaturan & PIN Edit</h2>
@@ -360,8 +360,6 @@
       <input type="url" id="cfgApiUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec" required />
       <label class="field-label">PIN Edit (Aktif untuk hari ini saja)</label>
       <input type="password" id="cfgPin" class="input" placeholder="Masukkan PIN admin" />
-      <label class="field-label">Batas Anggaran Bulanan (Rp)</label>
-      <input type="number" id="cfgBudget" class="input" min="1" step="1" required />
       <div class="form-row">
         <button type="submit" class="btn-primary">Simpan</button>
         <button type="button" class="btn-secondary" id="btnCloseSettings">Batal</button>

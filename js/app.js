@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   window.updateAdminUiState = updateAdminUiState;
 
-  // Modal Pengaturan URL, PIN Edit & Anggaran
+  // Modal Pengaturan URL & PIN Edit
   const modal = document.getElementById('settingsModal');
   let pendingPinResolver = null;
 
@@ -83,7 +83,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       pendingPinResolver = resolve;
       document.getElementById('cfgApiUrl').value = getApiUrl();
       document.getElementById('cfgPin').value = getSessionPin();
-      document.getElementById('cfgBudget').value = getBudgetLimit();
       modal.showModal();
     });
   };
@@ -91,7 +90,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnSettings?.addEventListener('click', () => {
     document.getElementById('cfgApiUrl').value = getApiUrl();
     document.getElementById('cfgPin').value = getSessionPin();
-    document.getElementById('cfgBudget').value = getBudgetLimit();
     modal.showModal();
   });
 
@@ -113,7 +111,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       clearSessionPin();
     }
-    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.BUDGET_LIMIT, document.getElementById('cfgBudget').value);
     modal.close();
     updateAdminUiState();
 

@@ -274,7 +274,7 @@ const TrackerKeuanganModule = {
 
     container.innerHTML = '';
     if (!habits.length) {
-      container.innerHTML = '<p class="empty-state">Belum ada master kegiatan habit. Aktifkan mode admin untuk menambah kegiatan.</p>';
+      container.innerHTML = '<p class="empty-state">Belum ada kegiatan habit untuk ditampilkan.</p>';
       return;
     }
 
@@ -450,6 +450,12 @@ const TrackerKeuanganModule = {
     const homeList = document.getElementById('todayTargetList');
     const homeCount = document.getElementById('todayTargetCount');
     const targets = SheetsAPI.state.Target || [];
+    const targetDateFormatter = new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
 
     homeCount.textContent = `${targets.length} target`;
     homeList.innerHTML = '';
@@ -463,7 +469,18 @@ const TrackerKeuanganModule = {
         nameEl.textContent = t.judul || 'Target';
         const dateEl = document.createElement('span');
         dateEl.className = 'badge';
-        dateEl.textContent = normalizeDateISO(t.tenggat) || 'Tanpa tanggal';
+        const dateISO = normalizeDateISO(t.tenggat);
+        const dateParts = dateISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (dateParts) {
+          const [year, month, day] = dateParts.slice(1).map(Number);
+          const date = new Date(year, month - 1, day);
+          const isValidDate = date.getFullYear() === year &&
+            date.getMonth() === month - 1 &&
+            date.getDate() === day;
+          dateEl.textContent = isValidDate ? targetDateFormatter.format(date) : dateISO;
+        } else {
+          dateEl.textContent = dateISO || 'Tanpa tanggal';
+        }
         li.append(nameEl, dateEl);
         homeList.appendChild(li);
       });
