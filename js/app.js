@@ -83,6 +83,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       pendingPinResolver = resolve;
       document.getElementById('cfgApiUrl').value = getApiUrl();
       document.getElementById('cfgPin').value = getSessionPin();
+      document.getElementById('cfgBudget').value = getBudgetLimit();
       modal.showModal();
     });
   };
@@ -90,6 +91,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnSettings?.addEventListener('click', () => {
     document.getElementById('cfgApiUrl').value = getApiUrl();
     document.getElementById('cfgPin').value = getSessionPin();
+    document.getElementById('cfgBudget').value = getBudgetLimit();
     modal.showModal();
   });
 
