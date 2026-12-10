@@ -1,0 +1,15 @@
+{
+  "name": "MyDaily Hub — Ibadah, Produktivitas & Keuangan",
+  "short_name": "MyDaily",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f5f6f4",
+  "theme_color": "#0f5c4c",
+  "icons": [
+    {
+      "src": "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f319.png",
+      "sizes": "72x72",
+      "type": "image/png"
+    }
+  ]
+}

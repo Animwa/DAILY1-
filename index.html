@@ -1,290 +1,352 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>1% Daily Habit & Activity Tracker</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Plus Jakarta Sans', 'Noto Naskh Arabic', sans-serif; user-select: none; -webkit-tap-highlight-color: transparent; }
-    input, textarea { user-select: text; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f5c4c" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://api.open-meteo.com https://api.aladhan.com; img-src 'self' data: https:;" />
+  <title>MyDaily — Personal Mobile Hub</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
 </head>
-<body class="bg-slate-100 min-h-screen text-slate-800 p-3 sm:p-6 md:p-8 pb-24 md:pb-8" oncontextmenu="return false;">
+<body>
+  <div class="app-shell">
+    <!-- Top App Bar -->
+    <header class="topbar">
+      <div>
+        <span class="topbar-date" id="headerDate">Memuat tanggal...</span>
+        <h1 class="topbar-title" id="headerTitle">Beranda</h1>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="btnSync" title="Sinkronkan Data" aria-label="Sinkronkan">↻</button>
+        <button type="button" class="icon-btn" id="btnSettings" title="Pengaturan URL, PIN & Anggaran" aria-label="Pengaturan">⚙</button>
+      </div>
+    </header>
 
-  <div class="max-w-6xl mx-auto space-y-4 sm:space-y-6">
-    
-    <!-- Navbar Utama (Responsif Desktop & Mobile Header) -->
-    <nav class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
-      <div class="flex items-center justify-between w-full md:w-auto gap-2">
-        <div class="flex items-center gap-2">
-          <span class="text-xl">⚡</span>
-          <div>
-            <h1 class="text-xs sm:text-sm font-bold text-slate-900 leading-tight">1% Daily Habit App</h1>
-            <span class="text-[10px] text-slate-500">Better Every Day</span>
+    <!-- Status Toast -->
+    <div id="statusToast" class="toast hidden" role="status"></div>
+
+    <!-- Main Content Viewport -->
+    <main class="viewport">
+      <!-- TAB 1: BERANDA (TODAY) -->
+      <section id="tab-today" class="tab-panel active">
+        <div class="grid-2">
+          <article class="card accent-card">
+            <span class="card-label">Cuaca Saat Ini</span>
+            <div class="metric-lg" id="todayWeatherTemp">--°C</div>
+            <p class="card-sub" id="todayWeatherDesc">Mendeteksi lokasi...</p>
+          </article>
+          <article class="card dark-card">
+            <span class="card-label">Sholat Berikutnya</span>
+            <div class="metric-lg" id="todayNextPrayerName">--</div>
+            <p class="card-sub" id="todayNextPrayerTime">--:--</p>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <span class="card-label">Ayat Pilihan Hari Ini</span>
+            <button type="button" class="text-btn" id="btnRefreshAyat">Acak</button>
           </div>
-        </div>
-        <!-- Badge Admin Mobile -->
-        <div class="flex items-center gap-2 md:hidden">
-          <span id="adminBadgeMobile" class="hidden bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-md">Admin</span>
-          <button onclick="fetchAllData()" class="bg-slate-50 border border-slate-200 p-2 rounded-xl text-xs font-semibold text-slate-700">🔄</button>
-        </div>
-      </div>
+          <p class="arabic-text sm" id="todayAyatArab" dir="rtl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
+          <p class="card-sub" id="todayAyatId">Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.</p>
+          <span class="badge" id="todayAyatRef">QS. Al-Fatihah: 1</span>
+        </article>
 
-      <!-- Tombol Navigasi Desktop (Hanya Tampil di Layar Tablet / PC) -->
-      <div class="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar">
-        <button onclick="switchMainTab('dashboard')" id="navMainDashboard" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer bg-blue-600 text-white shadow-xs whitespace-nowrap">
-          🏠 Dashboard
-        </button>
-        <button onclick="switchMainTab('aktivitas')" id="navMainAktivitas" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">
-          📋 Aktivitas Harian
-        </button>
-        <button onclick="switchMainTab('target')" id="navMainTarget" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer bg-slate-100 text-slate-600 hover:bg-slate-200 whitespace-nowrap">
-          🎯 Target & Sasaran
-        </button>
-      </div>
+        <article class="card">
+          <div class="card-header">
+            <span class="card-label">Ringkasan Keuangan</span>
+            <span class="badge" id="todayBudgetPct">0% Anggaran</span>
+          </div>
+          <div class="metric-lg" id="todayBalance">Rp 0</div>
+          <div class="progress-track"><div class="progress-fill" id="todayBudgetBar"></div></div>
+          <p class="card-sub" id="todayCashflowSummary">Masuk: Rp 0 · Keluar: Rp 0</p>
+        </article>
 
-      <div class="hidden md:flex items-center gap-2">
-        <span id="adminBadge" class="hidden bg-amber-100 text-amber-800 text-[10px] font-bold px-2.5 py-1 rounded-md">Admin Aktif</span>
-        <button onclick="fetchAllData()" class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5 cursor-pointer">
-          🔄 Sinkronisasi
-        </button>
-      </div>
-    </nav>
+        <article class="card">
+          <div class="card-header">
+            <span class="card-label">Prioritas Hari Ini</span>
+            <span class="badge" id="todayTodoCount">0 tugas</span>
+          </div>
+          <ul class="clean-list" id="todayTodoList">
+            <li class="empty-state">Belum ada tugas aktif.</li>
+          </ul>
+        </article>
+      </section>
 
-    <!-- ================= TAB 1: DASHBOARD & CATATAN ================= -->
-    <div id="tabDashboard" class="space-y-4 sm:space-y-6">
-      <div class="bg-gradient-to-r from-slate-900 to-blue-950 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <h2 class="text-lg sm:text-xl font-bold cursor-pointer select-none leading-snug" onclick="secretAdminTrigger()">Selamat Datang, Arifin!</h2>
-          <p class="text-xs sm:text-sm text-slate-300 mt-1">Pilih dan kelola catatan prinsip atau rumus penting Anda.</p>
+      <!-- TAB 2: IBADAH -->
+      <section id="tab-ibadah" class="tab-panel">
+        <div class="sub-nav" role="tablist">
+          <button type="button" class="sub-tab active" data-sub="ibadah-quran">Al-Qur'an</button>
+          <button type="button" class="sub-tab" data-sub="ibadah-doa">Doa Saya</button>
+          <button type="button" class="sub-tab" data-sub="ibadah-kiblat">Kiblat & Sholat</button>
         </div>
-        <div class="text-left md:text-right bg-white/10 md:bg-transparent px-4 py-2 md:p-0 rounded-xl w-full md:w-auto flex md:block items-center justify-between">
-          <span class="text-xs text-slate-300 md:text-slate-400 block">Total Catatan</span>
-          <span id="statTotalNotes" class="text-xl sm:text-2xl font-bold text-blue-400">0</span>
-        </div>
-      </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <!-- Kolom Kiri: Form & Daftar Pilihan Catatan -->
-        <section class="lg:col-span-5 space-y-4">
-          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-              <span>📌</span> Buat Catatan Baru
-            </h3>
-            <form id="noteForm" onsubmit="handleNoteSubmit(event)" class="space-y-3">
-              <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Judul Catatan</label>
-                <input type="text" id="noteTitle" dir="auto" required placeholder="Contoh: Rumus / Prinsip" class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-600 mb-1">Isi Catatan</label>
-                <textarea id="noteContent" dir="auto" rows="3" required placeholder="Tulis detail catatan..." class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
-              </div>
-              <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-sm transition cursor-pointer shadow-sm">
-                + Simpan Catatan
-              </button>
+        <!-- Sub: Al-Qur'an -->
+        <div id="ibadah-quran" class="sub-panel active">
+          <div class="card">
+            <div class="form-row">
+              <select id="quranSurahSelect" class="input" aria-label="Pilih Surah"></select>
+              <button type="button" class="btn-secondary" id="btnToggleLatin">Latin: On</button>
+            </div>
+          </div>
+          <div id="quranContainer" class="stack"></div>
+        </div>
+
+        <!-- Sub: Doa-Doa Input Sendiri -->
+        <div id="ibadah-doa" class="sub-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="section-title">Doa Pribadi (Google Sheets)</h2>
+              <button type="button" class="btn-primary sm" id="btnOpenDoaForm">+ Tambah Doa</button>
+            </div>
+            <div class="form-row">
+              <input type="search" id="doaSearchInput" class="input" placeholder="Cari judul atau arti doa..." />
+              <select id="doaCategoryFilter" class="input">
+                <option value="ALL">Semua Kategori</option>
+                <option value="Harian">Harian</option>
+                <option value="Pagi & Petang">Pagi & Petang</option>
+                <option value="Setelah Sholat">Setelah Sholat</option>
+                <option value="Rezeki & Ilmu">Rezeki & Ilmu</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+          </div>
+
+          <form id="formDoa" class="card hidden">
+            <h3 class="section-title">Simpan Doa Baru</h3>
+            <input type="text" id="doaJudul" class="input" placeholder="Judul Doa (misal: Doa Sebelum Belajar)" required />
+            <select id="doaKategori" class="input">
+              <option value="Harian">Harian</option>
+              <option value="Pagi & Petang">Pagi & Petang</option>
+              <option value="Setelah Sholat">Setelah Sholat</option>
+              <option value="Rezeki & Ilmu">Rezeki & Ilmu</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+            <textarea id="doaArab" class="input arabic-input" dir="rtl" rows="3" placeholder="Teks Arab berharakat..." required></textarea>
+            <input type="text" id="doaLatin" class="input" placeholder="Transliterasi Latin (opsional)" />
+            <textarea id="doaArti" class="input" rows="2" placeholder="Terjemahan / Arti doa..." required></textarea>
+            <div class="form-row">
+              <button type="submit" class="btn-primary">Simpan ke Sheets</button>
+              <button type="button" class="btn-secondary" id="btnCancelDoa">Batal</button>
+            </div>
+          </form>
+
+          <div id="doaListContainer" class="stack"></div>
+        </div>
+
+        <!-- Sub: Kiblat & Jadwal Sholat -->
+        <div id="ibadah-kiblat" class="sub-panel">
+          <article class="card center-box">
+            <span class="card-label">Arah Kiblat dari Utara Geografis</span>
+            <div class="compass-ring" id="compassRing">
+              <div class="compass-needle" id="compassNeedle">▲</div>
+              <span class="compass-n">U</span>
+            </div>
+            <div class="metric-lg" id="qiblaDegree">--°</div>
+            <p class="card-sub" id="qiblaStatus">Menghitung koordinat menuju Ka'bah...</p>
+            <button type="button" class="btn-secondary sm" id="btnEnableCompass">Aktifkan Sensor Kompas HP</button>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2 class="section-title">Jadwal Sholat Hari Ini</h2>
+              <button type="button" class="text-btn" id="btnDetectGPS">Perbarui GPS</button>
+            </div>
+            <ul class="clean-list" id="prayerScheduleList"></ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 3: TRACKER & KALENDER -->
+      <section id="tab-tracker" class="tab-panel">
+        <div class="sub-nav">
+          <button type="button" class="sub-tab active" data-sub="tr-kalender">Kalender</button>
+          <button type="button" class="sub-tab" data-sub="tr-habit">Habit</button>
+          <button type="button" class="sub-tab" data-sub="tr-target">Target</button>
+          <button type="button" class="sub-tab" data-sub="tr-olahraga">Olahraga</button>
+        </div>
+
+        <!-- Kalender & Jurnal -->
+        <div id="tr-kalender" class="sub-panel active">
+          <div class="card">
+            <div class="card-header">
+              <button type="button" class="icon-btn" id="calPrevMonth">‹</button>
+              <strong id="calMonthLabel">Bulan Tahun</strong>
+              <button type="button" class="icon-btn" id="calNextMonth">›</button>
+            </div>
+            <div class="calendar-grid" id="calendarGrid"></div>
+          </div>
+          <form id="formKalender" class="card">
+            <span class="card-label">Jurnal Tanggal: <strong id="selectedDateLabel"></strong></span>
+            <input type="text" id="calJudul" class="input" placeholder="Judul agenda / catatan hari ini" required />
+            <textarea id="calCatatan" class="input" rows="2" placeholder="Detail catatan harian..." required></textarea>
+            <button type="submit" class="btn-primary">Simpan Catatan Tanggal</button>
+          </form>
+          <div id="calendarNotesList" class="stack"></div>
+        </div>
+
+        <!-- Habit Tracker -->
+        <div id="tr-habit" class="sub-panel">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-label">Konsistensi Hari Ini</span>
+              <span class="badge" id="habitConsistencyBadge">0%</span>
+            </div>
+            <form id="formHabit" class="form-row">
+              <input type="text" id="habitNameInput" class="input" placeholder="Tambah kebiasaan baru..." required />
+              <button type="submit" class="btn-primary">+</button>
             </form>
           </div>
-
-          <!-- Selector Daftar Catatan -->
-          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-            <h3 class="text-sm font-bold text-slate-900">📂 Pilih Catatan Anda</h3>
-            <div id="notesListContainer" class="space-y-2 max-h-64 overflow-y-auto no-scrollbar"></div>
-          </div>
-        </section>
-
-        <!-- Kolom Kanan: Detail Catatan Aktif -->
-        <section class="lg:col-span-7 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="text-sm sm:text-base font-bold text-slate-900">📖 Detail Catatan</h3>
-            <div id="selectedNoteActions"></div>
-          </div>
-          <div id="activeNoteDetailContainer" class="min-h-[220px] flex flex-col justify-center">
-            <p class="text-xs text-slate-400 text-center">Pilih salah satu catatan di samping untuk melihat isinya.</p>
-          </div>
-        </section>
-      </div>
-    </div>
-
-    <!-- ================= TAB 2: AKTIVITAS HARIAN ================= -->
-    <div id="tabAktivitas" class="space-y-4 sm:space-y-6 hidden">
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between border-b border-slate-200 pb-3 gap-3">
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
-          <button onclick="switchSubAktivitas('kegiatan')" id="subBtnKegiatan" class="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer transition whitespace-nowrap shrink-0">
-            ✍️ Kelola Kegiatan
-          </button>
-          <button onclick="switchSubAktivitas('riwayat')" id="subBtnRiwayat" class="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer transition whitespace-nowrap shrink-0">
-            📊 Riwayat (Grid)
-          </button>
+          <div id="habitListContainer" class="stack"></div>
         </div>
-        <div class="flex items-center justify-between sm:justify-start gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-xs">
-          <span class="text-xs font-semibold text-slate-500">📅 Tanggal:</span>
-          <input type="date" id="selectedActivityDate" onchange="onDateChanged()" class="text-xs font-bold text-slate-800 outline-none cursor-pointer bg-transparent">
-        </div>
-      </div>
-      <div id="selectedDayBadge" class="text-xs font-bold text-blue-600 bg-blue-50 px-3 py-2 rounded-xl text-center"></div>
 
-      <div id="subContainerKegiatan" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <section class="lg:col-span-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <h2 class="text-sm sm:text-base font-bold text-slate-900">✍️ Tambah Kegiatan Rutin</h2>
-          <form id="activityForm" onsubmit="handleActivitySubmit(event)" class="space-y-3.5">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Kegiatan</label>
-              <input type="text" id="actName" dir="auto" required placeholder="Contoh: Membaca Al-Qur'an" class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none">
+        <!-- Target -->
+        <div id="tr-target" class="sub-panel">
+          <form id="formTarget" class="card">
+            <h2 class="section-title">Tambah Target</h2>
+            <input type="text" id="targetJudul" class="input" placeholder="Nama target (misal: Khatam Juz 30)" required />
+            <div class="form-row">
+              <input type="number" id="targetProgres" class="input" min="0" max="100" value="0" placeholder="Progres %" />
+              <input type="date" id="targetTenggat" class="input" />
             </div>
-            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl text-sm transition cursor-pointer shadow-sm">
-              + Simpan Kegiatan
-            </button>
+            <button type="submit" class="btn-primary">Simpan Target</button>
           </form>
-        </section>
+          <div id="targetListContainer" class="stack"></div>
+        </div>
 
-        <section class="lg:col-span-8 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <h2 class="text-sm sm:text-base font-bold text-slate-900">📌 Daftar Kegiatan Harian</h2>
-          <div id="todoActivitiesContainer" class="space-y-3"></div>
-        </section>
-      </div>
-
-      <div id="subContainerRiwayat" class="space-y-4 hidden">
-        <h2 class="text-sm sm:text-base font-bold text-slate-900">📅 Riwayat Kegiatan Harian</h2>
-        <div id="dailyGridContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
-      </div>
-    </div>
-
-    <!-- ================= TAB 3: TARGET & SASARAN ================= -->
-    <div id="tabTarget" class="space-y-4 sm:space-y-6 hidden">
-      <div class="flex items-center gap-2 border-b border-slate-200 pb-3 overflow-x-auto no-scrollbar">
-        <button onclick="switchSubTarget('Usaha')" id="targetSubUsaha" class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white cursor-pointer transition whitespace-nowrap shrink-0">💼 Usaha</button>
-        <button onclick="switchSubTarget('Kebutuhan')" id="targetSubKebutuhan" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer transition whitespace-nowrap shrink-0">🛒 Kebutuhan</button>
-        <button onclick="switchSubTarget('Kewajiban')" id="targetSubKewajiban" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer transition whitespace-nowrap shrink-0">📌 Kewajiban</button>
-        <button onclick="switchSubTarget('Skripsi')" id="targetSubSkripsi" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer transition whitespace-nowrap shrink-0">🎓 Skripsi</button>
-        <button onclick="switchSubTarget('Riwayat')" id="targetSubRiwayat" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer transition whitespace-nowrap shrink-0">📁 Riwayat Target</button>
-      </div>
-
-      <div id="targetActiveSection" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <section class="lg:col-span-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <h2 id="targetFormTitle" class="text-sm sm:text-base font-bold text-slate-900">🎯 Tambah Target Usaha</h2>
-          <form id="targetForm" onsubmit="handleTargetSubmit(event)" class="space-y-3.5">
-            <input type="hidden" id="targetCategoryInput" value="Usaha">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Target</label>
-              <input type="text" id="targetTitle" dir="auto" required placeholder="Contoh: Sediakan modal..." class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none">
+        <!-- Olahraga -->
+        <div id="tr-olahraga" class="sub-panel">
+          <form id="formOlahraga" class="card">
+            <h2 class="section-title">Catat Sesi Olahraga</h2>
+            <div class="form-row">
+              <input type="text" id="sportJenis" class="input" placeholder="Jenis (Lari, Push-up, Sepeda)" required />
+              <input type="number" id="sportDurasi" class="input" min="1" placeholder="Menit" required />
             </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Waktu Tenggat (Deadline)</label>
-              <input type="date" id="targetDeadline" required class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none">
-            </div>
-            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm transition cursor-pointer shadow-sm">
-              + Simpan Target
-            </button>
+            <input type="text" id="sportCatatan" class="input" placeholder="Catatan sesi (misal: 3 set x 15 repetisi)" />
+            <button type="submit" class="btn-primary">Simpan Sesi</button>
           </form>
-        </section>
+          <div id="sportListContainer" class="stack"></div>
+        </div>
+      </section>
 
-        <section class="lg:col-span-8 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 id="targetListTitle" class="text-sm sm:text-base font-bold text-slate-900">Daftar Target Usaha</h2>
-            <span id="targetCountBadge" class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-0.5 rounded-full">0</span>
+      <!-- TAB 4: KEUANGAN -->
+      <section id="tab-keuangan" class="tab-panel">
+        <div class="grid-3">
+          <article class="card">
+            <span class="card-label">Pemasukan</span>
+            <div class="metric-sm text-green" id="finTotalIn">Rp 0</div>
+          </article>
+          <article class="card">
+            <span class="card-label">Pengeluaran</span>
+            <div class="metric-sm text-red" id="finTotalOut">Rp 0</div>
+          </article>
+          <article class="card">
+            <span class="card-label">Piutang</span>
+            <div class="metric-sm" id="finTotalPiutang">Rp 0</div>
+          </article>
+        </div>
+
+        <form id="formKeuangan" class="card">
+          <h2 class="section-title">Catat Transaksi</h2>
+          <div class="form-row">
+            <select id="finJenis" class="input">
+              <option value="keluar">Pengeluaran (-)</option>
+              <option value="masuk">Pemasukan (+)</option>
+              <option value="piutang">Piutang / Titipan</option>
+            </select>
+            <input type="date" id="finTanggal" class="input" required />
           </div>
-          <div id="targetContainer" class="space-y-3"></div>
-        </section>
-      </div>
+          <div class="form-row">
+            <input type="text" id="finKategori" class="input" placeholder="Kategori (Makan, Gaji, Riset)" required />
+            <input type="number" id="finNominal" class="input" min="1" placeholder="Nominal (Rp)" required />
+          </div>
+          <input type="text" id="finKeterangan" class="input" placeholder="Metode / Keterangan (Cash, QRIS, Transfer)" />
+          <button type="submit" class="btn-primary">Simpan Transaksi</button>
+        </form>
 
-      <div id="targetHistorySection" class="space-y-6 hidden">
-        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
-          <h2 class="text-sm sm:text-base font-bold text-slate-900">📁 Arsip Riwayat Seluruh Target Selesai</h2>
-          <span id="targetHistoryCountBadge" class="bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-0.5 rounded-full">0 Selesai</span>
-        </div>
-        <div id="targetHistoryGridContainer" class="space-y-6"></div>
-      </div>
-    </div>
+        <div id="financeListContainer" class="stack"></div>
+      </section>
 
+      <!-- TAB 5: CATATAN & PINTASAN -->
+      <section id="tab-catatan" class="tab-panel">
+        <form id="formCatatan" class="card">
+          <h2 class="section-title">Tambah Item Cepat</h2>
+          <div class="form-row">
+            <select id="noteTipe" class="input">
+              <option value="todo">To-Do Harian</option>
+              <option value="note">Quick Note / Ide</option>
+              <option value="link">Pintasan Tautan</option>
+            </select>
+            <input type="text" id="noteJudul" class="input" placeholder="Judul..." required />
+          </div>
+          <input type="text" id="noteIsi" class="input" placeholder="Detail catatan atau URL (https://...)" required />
+          <button type="submit" class="btn-primary">Simpan</button>
+        </form>
+
+        <h3 class="group-heading">To-Do List</h3>
+        <div id="todoListContainer" class="stack"></div>
+
+        <h3 class="group-heading">Quick Notes & Ide</h3>
+        <div id="notesListContainer" class="stack"></div>
+
+        <h3 class="group-heading">Pintasan Tautan Penting</h3>
+        <div id="linksListContainer" class="grid-2"></div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bottom-nav" aria-label="Navigasi Utama">
+      <button type="button" class="nav-item active" data-tab="today" data-title="Beranda">
+        <span class="nav-icon">⌂</span>
+        <span class="nav-text">Beranda</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="ibadah" data-title="Ibadah">
+        <span class="nav-icon">☾</span>
+        <span class="nav-text">Ibadah</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="tracker" data-title="Tracker & Kalender">
+        <span class="nav-icon">◫</span>
+        <span class="nav-text">Tracker</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="keuangan" data-title="Keuangan">
+        <span class="nav-icon">◈</span>
+        <span class="nav-text">Keuangan</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="catatan" data-title="Catatan & Pintasan">
+        <span class="nav-icon">✎</span>
+        <span class="nav-text">Catatan</span>
+      </button>
+    </nav>
   </div>
 
-  <!-- BOTTOM NAVIGATION BAR (Khusus Tampilan Mobile HP) -->
-  <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-around z-40 shadow-lg md:hidden">
-    <button onclick="switchMainTab('dashboard')" id="navBarDashboard" class="flex flex-col items-center gap-1 text-blue-600 transition cursor-pointer font-bold">
-      <span class="text-xl">🏠</span>
-      <span class="text-[10px]">Dashboard</span>
-    </button>
-    <button onclick="switchMainTab('aktivitas')" id="navBarAktivitas" class="flex flex-col items-center gap-1 text-slate-400 hover:text-slate-600 transition cursor-pointer font-semibold">
-      <span class="text-xl">📋</span>
-      <span class="text-[10px]">Aktivitas</span>
-    </button>
-    <button onclick="switchMainTab('target')" id="navBarTarget" class="flex flex-col items-center gap-1 text-slate-400 hover:text-slate-600 transition cursor-pointer font-semibold">
-      <span class="text-xl">🎯</span>
-      <span class="text-[10px]">Target</span>
-    </button>
-  </nav>
-
-  <!-- MODAL LOGIN ADMIN -->
-  <div id="loginModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
-    <div class="bg-white rounded-2xl max-w-sm w-11/12 p-5 sm:p-6 shadow-xl space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="font-bold text-slate-900 text-sm sm:text-base">🔐 Autentikasi Admin</h3>
-        <button onclick="closeLoginModal()" class="text-slate-400 cursor-pointer text-lg font-bold">✕</button>
+  <!-- Modal Pengaturan URL Apps Script, PIN Edit & Anggaran -->
+  <dialog id="settingsModal" class="modal">
+    <form method="dialog" class="modal-box" id="settingsForm">
+      <h2 class="section-title">Pengaturan & PIN Edit</h2>
+      <p class="card-sub">Membaca data tidak butuh PIN. PIN hanya dipakai saat menambah, mengubah, atau menghapus data.</p>
+      <label class="field-label">URL Web App Google Apps Script</label>
+      <input type="url" id="cfgApiUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec" required />
+      <label class="field-label">PIN Edit (Disimpan sementara di sesi browser)</label>
+      <input type="password" id="cfgPin" class="input" placeholder="Masukkan PIN untuk mengedit data" />
+      <label class="field-label">Batas Anggaran Bulanan (Rp)</label>
+      <input type="number" id="cfgBudget" class="input" min="10000" value="2000000" />
+      <div class="form-row">
+        <button type="submit" class="btn-primary">Simpan</button>
+        <button type="button" class="btn-secondary" id="btnCloseSettings">Batal</button>
       </div>
-      <p class="text-xs text-slate-500">Masukkan kode akses admin untuk membuka izin Tambah, Edit, dan Hapus.</p>
-      <form onsubmit="verifyAdminPin(event)" class="space-y-3">
-        <input type="password" id="adminPinInput" required placeholder="Masukkan kode akses..." class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
-        <div class="flex gap-2 pt-2">
-          <button type="button" onclick="closeLoginModal()" class="w-1/2 py-2.5 text-xs font-semibold text-slate-600 border border-slate-200 rounded-xl">Batal</button>
-          <button type="submit" class="w-1/2 py-2.5 text-xs font-semibold text-white bg-blue-600 rounded-xl shadow-sm">Masuk</button>
-        </div>
-      </form>
-    </div>
-  </div>
+    </form>
+  </dialog>
 
-  <!-- MODAL EDIT CATATAN -->
-  <div id="editNoteModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
-    <div class="bg-white rounded-2xl max-w-md w-11/12 p-5 sm:p-6 shadow-xl space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="font-bold text-slate-900 text-sm sm:text-base">✏️ Edit Catatan</h3>
-        <button onclick="closeEditNoteModal()" class="text-slate-400 cursor-pointer text-lg font-bold">✕</button>
-      </div>
-      <form onsubmit="handleEditNoteSubmit(event)" class="space-y-3">
-        <input type="hidden" id="editNoteId">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Judul Catatan</label>
-          <input type="text" id="editNoteTitle" dir="auto" required class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none">
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Isi Catatan</label>
-          <textarea id="editNoteContent" dir="auto" rows="4" required class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none resize-none"></textarea>
-        </div>
-        <div class="flex gap-2 pt-2">
-          <button type="button" onclick="closeEditNoteModal()" class="w-1/2 py-2.5 text-xs font-semibold text-slate-600 border border-slate-200 rounded-xl">Batal</button>
-          <button type="submit" class="w-1/2 py-2.5 text-xs font-semibold text-white bg-blue-600 rounded-xl shadow-sm">Simpan</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL EDIT KEGIATAN -->
-  <div id="editActivityModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
-    <div class="bg-white rounded-2xl max-w-md w-11/12 p-5 sm:p-6 shadow-xl space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="font-bold text-slate-900 text-sm sm:text-base">✏️ Edit Nama Kegiatan</h3>
-        <button onclick="closeEditActivityModal()" class="text-slate-400 cursor-pointer text-lg font-bold">✕</button>
-      </div>
-      <form onsubmit="handleEditActivitySubmit(event)" class="space-y-3">
-        <input type="hidden" id="editActivityId">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Kegiatan</label>
-          <input type="text" id="editActivityNameInput" dir="auto" required class="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none">
-        </div>
-        <div class="flex gap-2 pt-2">
-          <button type="button" onclick="closeEditActivityModal()" class="w-1/2 py-2.5 text-xs font-semibold text-slate-600 border border-slate-200 rounded-xl">Batal</button>
-          <button type="submit" class="w-1/2 py-2.5 text-xs font-semibold text-white bg-blue-600 rounded-xl shadow-sm">Simpan</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <script src="script.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api-sheets.js"></script>
+  <script src="js/quran.js"></script>
+  <script src="js/doa-custom.js"></script>
+  <script src="js/kiblat-cuaca.js"></script>
+  <script src="js/tracker-keuangan.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
