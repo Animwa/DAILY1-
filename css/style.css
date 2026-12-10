@@ -294,6 +294,17 @@ body {
   cursor: pointer;
 }
 
+.edit-btn {
+  background: #e6f2ef;
+  color: var(--primary);
+  border: none;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .arabic-text,
 .arabic-input {
   font-family: 'Scheherazade New', serif;
@@ -418,10 +429,27 @@ body {
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
   font-size: 0.88rem;
+  gap: 8px;
 }
 
 .list-row:last-child {
   border-bottom: none;
+}
+
+.recap-day-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recap-item {
+  font-size: 0.82rem;
+  color: var(--text);
+  padding-left: 6px;
 }
 
 .text-green { color: var(--green); }
@@ -488,13 +516,13 @@ body {
 .modal-box { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .field-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
 
-.hidden {
-  display: none !important;
-}
-
-/* Sembunyikan tulisan/tombol hapus bila belum tersinkronisasi ke Google Sheets & mode admin aktif */
+/* Sembunyikan kontrol khusus admin bila belum tersinkronisasi ke Google Sheets & mode admin aktif */
+body:not(.is-synced-admin) .danger-btn,
 body:not(.is-synced-admin) .btn-delete,
 body:not(.is-synced-admin) .delete-btn,
-body:not(.is-synced-admin) [data-action="delete"] {
+body:not(.is-synced-admin) .edit-btn,
+body:not(.is-synced-admin) .admin-only-block,
+body:not(.is-synced-admin) [data-action="delete"],
+body:not(.is-synced-admin) [data-action="edit"] {
   display: none !important;
 }

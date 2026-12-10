@@ -1,0 +1,335 @@
+/**
+ * Backend Serverless untuk Personal Mobile Hub (MyDaily)
+ * - doGet: Baca data tanpa PIN
+ * - doPost:
+ *   * Mutasi data (create/update/delete) wajib verifikasi SHA-256 PIN dari Script Properties (APP_PIN_HASH)
+ *   * Aksi khusus viewer 'toggle_habit_log' pada sheet 'HabitLog' diizinkan tanpa PIN admin
+ * - initSheets / setupSheets_: Membuat tab & header sesuai ALLOWED_SHEETS
+ */
+
+const ALLOWED_SHEETS = {
+  Doa: ['id', 'created_at', 'judul', 'kategori', 'arab', 'latin', 'arti'],
+  Kalender: ['id', 'tanggal', 'judul', 'catatan', 'tag'],
+  Habit: ['id', 'nama_habit', 'catatan_admin', 'created_at'],
+  HabitLog: ['id', 'habit_id', 'tanggal', 'status', 'catatan_viewer'],
+  Target: ['id', 'judul', 'kategori', 'progres', 'status', 'tenggat'],
+  Keuangan: ['id', 'tanggal', 'jenis', 'kategori', 'nominal', 'keterangan'],
+  Catatan: ['id', 'tipe', 'judul', 'isi', 'status', 'created_at']
+};
+
+function sha256Hex_(input) {
+  const bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(input),
+    Utilities.Charset.UTF_8
+  );
+  return bytes
+    .map(b => {
+      const v = b < 0 ? b + 256 : b;
+      return v.toString(16).padStart(2, '0');
+    })
+    .join('');
+}
+
+function getExpectedPinHash_() {
+  const propHash = PropertiesService.getScriptProperties().getProperty('APP_PIN_HASH');
+  return propHash ? String(propHash).trim().toLowerCase() : '';
+}
+
+function isWriteAuthorized_(pin) {
+  const expectedHash = getExpectedPinHash_();
+  if (!expectedHash || pin === null || pin === undefined) return false;
+  const cleanPin = String(pin).trim();
+  if (!cleanPin) return false;
+  const incomingHash = sha256Hex_(cleanPin);
+  return incomingHash === expectedHash;
+}
+
+function sanitizeCell_(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  let str = String(value).trim();
+  if (str.length > 5000) str = str.substring(0, 5000);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
+  return str;
+}
+
+function normalizeDateStr_(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  const str = String(val).trim();
+  const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : str;
+}
+
+function jsonResponse_(payload) {
+  return ContentService
+    .createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doOptions(e) {
+  return ContentService
+    .createTextOutput('')
+    .setMimeType(ContentService.MimeType.TEXT);
+}
+
+function ensureSheetWithHeaders_(ss, sheetName) {
+  const headers = ALLOWED_SHEETS[sheetName];
+  if (!headers) return null;
+
+  let sheet = ss.getSheetByName(sheetName);
+  let created = false;
+
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+    created = true;
+  }
+
+  const lastCol = headers.length;
+  const currentHeaders = sheet.getLastRow() >= 1
+    ? sheet.getRange(1, 1, 1, lastCol).getValues()[0]
+    : [];
+
+  const isHeaderMissingOrDifferent = headers.some((h, idx) => currentHeaders[idx] !== h);
+  if (isHeaderMissingOrDifferent) {
+    sheet.getRange(1, 1, 1, lastCol).setValues([headers]);
+    sheet.getRange(1, 1, 1, lastCol).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+
+  return { sheet, created };
+}
+
+function setupSheets_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const createdSheets = [];
+
+  Object.keys(ALLOWED_SHEETS).forEach(sheetName => {
+    const res = ensureSheetWithHeaders_(ss, sheetName);
+    if (res && res.created) {
+      createdSheets.push(sheetName);
+    }
+  });
+
+  const defaultSheet = ss.getSheetByName('Sheet1');
+  if (defaultSheet && ss.getSheets().length > 1) {
+    const hasData = defaultSheet.getLastRow() > 1 ||
+      defaultSheet.getDataRange().getValues().some(r => r.some(c => c !== '' && c !== null));
+    if (!hasData) {
+      ss.deleteSheet(defaultSheet);
+    }
+  }
+
+  Logger.log('Setup selesai. Tab baru dibuat: ' + (createdSheets.length ? createdSheets.join(', ') : 'tidak ada'));
+  return createdSheets;
+}
+
+function initSheets() {
+  return setupSheets_();
+}
+
+function testPin() {
+  const pin = '';
+  const expected = getExpectedPinHash_();
+  const actual = sha256Hex_(pin);
+  Logger.log('Expected  : ' + expected);
+  Logger.log('Actual    : ' + actual);
+  Logger.log('Authorized: ' + isWriteAuthorized_(pin));
+}
+
+function doGet(e) {
+  try {
+    const params = e && e.parameter ? e.parameter : {};
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const targetSheet = params.sheet || 'all';
+
+    if (targetSheet === 'all') {
+      const result = {};
+      Object.keys(ALLOWED_SHEETS).forEach(sheetName => {
+        result[sheetName] = readSheetData_(ss, sheetName);
+      });
+      return jsonResponse_({ ok: true, data: result, timestamp: new Date().toISOString() });
+    }
+
+    if (!ALLOWED_SHEETS[targetSheet]) {
+      return jsonResponse_({ ok: false, error: 'Nama sheet tidak diizinkan.' });
+    }
+
+    return jsonResponse_({
+      ok: true,
+      data: readSheetData_(ss, targetSheet),
+      timestamp: new Date().toISOString()
+    });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: 'Server error: ' + err.message });
+  }
+}
+
+function readSheetData_(ss, sheetName) {
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return [];
+  const lastRow = sheet.getLastRow();
+  const headers = ALLOWED_SHEETS[sheetName];
+  if (lastRow < 2) return [];
+
+  const values = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+  return values
+    .filter(row => row[0] !== '' && row[0] !== null)
+    .map(row => {
+      const obj = {};
+      headers.forEach((key, idx) => {
+        let val = row[idx];
+        if (val instanceof Date) {
+          val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        }
+        obj[key] = val;
+      });
+      return obj;
+    });
+}
+
+function upsertHabitLog_(sheet, payload) {
+  const headers = ALLOWED_SHEETS.HabitLog;
+  const habitId = sanitizeCell_(payload.habit_id || '');
+  const tanggal = normalizeDateStr_(payload.tanggal || '');
+  if (!habitId || !tanggal) {
+    return { ok: false, error: 'habit_id dan tanggal wajib diisi.' };
+  }
+
+  const lastRow = sheet.getLastRow();
+  let matchedRow = -1;
+  let existingRowValues = null;
+
+  if (lastRow >= 2) {
+    const rows = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const rHabitId = String(rows[i][1] || '').trim();
+      const rTanggal = normalizeDateStr_(rows[i][2]);
+      if (rHabitId === String(habitId).trim() && rTanggal === tanggal) {
+        matchedRow = i + 2;
+        existingRowValues = rows[i];
+        break;
+      }
+    }
+  }
+
+  const nextStatus = payload.status !== undefined
+    ? sanitizeCell_(payload.status)
+    : (existingRowValues ? existingRowValues[3] : 'pending');
+
+  const nextCatatan = payload.catatan_viewer !== undefined
+    ? sanitizeCell_(payload.catatan_viewer)
+    : (existingRowValues ? existingRowValues[4] : '');
+
+  if (matchedRow !== -1) {
+    const logId = existingRowValues[0] || Utilities.getUuid();
+    const updated = [logId, habitId, tanggal, nextStatus, nextCatatan];
+    sheet.getRange(matchedRow, 1, 1, headers.length).setValues([updated]);
+    return { ok: true, id: logId, message: 'Catatan habit harian diperbarui.' };
+  } else {
+    const newId = Utilities.getUuid();
+    const rowData = [newId, habitId, tanggal, nextStatus, nextCatatan];
+    sheet.appendRow(rowData);
+    return { ok: true, id: newId, message: 'Catatan habit harian disimpan.' };
+  }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse_({ ok: false, error: 'Payload kosong.' });
+    }
+
+    const body = JSON.parse(e.postData.contents);
+    const { action, sheet: sheetName, payload, id } = body;
+
+    if (!ALLOWED_SHEETS[sheetName]) {
+      return jsonResponse_({ ok: false, error: 'Target sheet tidak valid.' });
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ensured = ensureSheetWithHeaders_(ss, sheetName);
+    const sheet = ensured ? ensured.sheet : ss.getSheetByName(sheetName);
+    if (!sheet) {
+      return jsonResponse_({ ok: false, error: `Tab "${sheetName}" gagal disiapkan di Google Sheets.` });
+    }
+
+    // Aksi khusus viewer: mencentang status & mengisi catatan pelaksanaan habit harian tanpa PIN admin
+    if (sheetName === 'HabitLog' && action === 'toggle_habit_log') {
+      const res = upsertHabitLog_(sheet, payload || {});
+      return jsonResponse_(res);
+    }
+
+    const providedPin = body.pin !== undefined ? body.pin : (body.payload && body.payload.pin);
+    if (!isWriteAuthorized_(providedPin)) {
+      return jsonResponse_({ ok: false, error: 'PIN salah atau belum diisi untuk mengubah data.' });
+    }
+
+    const headers = ALLOWED_SHEETS[sheetName];
+
+    if (action === 'create') {
+      const newId = payload && payload.id ? sanitizeCell_(payload.id) : Utilities.getUuid();
+      const rowData = headers.map(col => {
+        if (col === 'id') return newId;
+        if (col === 'created_at' && (!payload || !payload[col])) {
+          return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+        }
+        return sanitizeCell_(payload ? payload[col] : '');
+      });
+      sheet.appendRow(rowData);
+      return jsonResponse_({ ok: true, id: newId, message: 'Data berhasil ditambahkan.' });
+    }
+
+    if (action === 'update') {
+      if (!id) return jsonResponse_({ ok: false, error: 'ID wajib disertakan untuk update.' });
+      const rowIndex = findRowById_(sheet, id);
+      if (rowIndex === -1) return jsonResponse_({ ok: false, error: 'Data tidak ditemukan.' });
+
+      const currentValues = sheet.getRange(rowIndex, 1, 1, headers.length).getValues()[0];
+      const updatedValues = headers.map((col, idx) => {
+        if (col === 'id') return currentValues[0];
+        if (payload && Object.prototype.hasOwnProperty.call(payload, col)) {
+          return sanitizeCell_(payload[col]);
+        }
+        return currentValues[idx];
+      });
+      sheet.getRange(rowIndex, 1, 1, headers.length).setValues([updatedValues]);
+      return jsonResponse_({ ok: true, id: id, message: 'Data berhasil diperbarui.' });
+    }
+
+    if (action === 'delete') {
+      if (!id) return jsonResponse_({ ok: false, error: 'ID wajib disertakan untuk hapus.' });
+      const rowIndex = findRowById_(sheet, id);
+      if (rowIndex === -1) return jsonResponse_({ ok: false, error: 'Data tidak ditemukan.' });
+
+      sheet.deleteRow(rowIndex);
+      return jsonResponse_({ ok: true, id: id, message: 'Data berhasil dihapus.' });
+    }
+
+    return jsonResponse_({ ok: false, error: 'Action tidak dikenal.' });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: 'Gagal memproses data: ' + err.message });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function findRowById_(sheet, targetId) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() === String(targetId).trim()) {
+      return i + 2;
+    }
+  }
+  return -1;
+}

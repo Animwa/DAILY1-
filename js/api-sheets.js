@@ -5,8 +5,8 @@ const SheetsAPI = {
     Doa: [],
     Kalender: [],
     Habit: [],
+    HabitLog: [],
     Target: [],
-    Olahraga: [],
     Keuangan: [],
     Catatan: []
   },
@@ -16,7 +16,15 @@ const SheetsAPI = {
       const raw = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.CACHE_DATA);
       if (raw) {
         const parsed = JSON.parse(raw);
-        this.state = { ...this.state, ...parsed };
+        this.state = {
+          Doa: Array.isArray(parsed.Doa) ? parsed.Doa : [],
+          Kalender: Array.isArray(parsed.Kalender) ? parsed.Kalender : [],
+          Habit: Array.isArray(parsed.Habit) ? parsed.Habit : [],
+          HabitLog: Array.isArray(parsed.HabitLog) ? parsed.HabitLog : [],
+          Target: Array.isArray(parsed.Target) ? parsed.Target : [],
+          Keuangan: Array.isArray(parsed.Keuangan) ? parsed.Keuangan : [],
+          Catatan: Array.isArray(parsed.Catatan) ? parsed.Catatan : []
+        };
       }
     } catch (_) {}
   },
@@ -48,7 +56,16 @@ const SheetsAPI = {
         return false;
       }
 
-      this.state = { ...this.state, ...json.data };
+      const incoming = json.data || {};
+      this.state = {
+        Doa: Array.isArray(incoming.Doa) ? incoming.Doa : [],
+        Kalender: Array.isArray(incoming.Kalender) ? incoming.Kalender : [],
+        Habit: Array.isArray(incoming.Habit) ? incoming.Habit : [],
+        HabitLog: Array.isArray(incoming.HabitLog) ? incoming.HabitLog : [],
+        Target: Array.isArray(incoming.Target) ? incoming.Target : [],
+        Keuangan: Array.isArray(incoming.Keuangan) ? incoming.Keuangan : [],
+        Catatan: Array.isArray(incoming.Catatan) ? incoming.Catatan : []
+      };
       this.saveCache();
       this.isSynced = true;
       window.updateAdminUiState?.();
@@ -62,7 +79,37 @@ const SheetsAPI = {
     }
   },
 
-  // Edit data (create/update/delete): wajib PIN yang akan di-hash SHA-256 di Apps Script
+  // Aksi khusus viewer: mencentang status & mengisi catatan pelaksanaan habit harian tanpa PIN admin
+  async toggleHabitLog(payload = {}) {
+    const apiUrl = getApiUrl();
+    if (!apiUrl) {
+      showToast('Belum terhubung ke spreadsheet.');
+      return { ok: false };
+    }
+
+    try {
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          sheet: 'HabitLog',
+          action: 'toggle_habit_log',
+          payload
+        })
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        showToast(json.error || 'Gagal menyimpan catatan habit.');
+      }
+      return json;
+    } catch (_) {
+      showToast('Koneksi gagal saat menyimpan catatan habit.');
+      return { ok: false };
+    }
+  },
+
+  // Edit data admin (create/update/delete): wajib PIN yang aktif pada tanggal hari ini
   async mutate(sheet, action, payload = {}, id = null) {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
@@ -88,10 +135,11 @@ const SheetsAPI = {
       });
       const json = await res.json();
       if (!json.ok) {
-        sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+        clearSessionPin();
         window.updateAdminUiState?.();
         showToast(json.error || 'PIN tidak valid.');
       } else {
+        setSessionPinForToday(pin);
         this.isSynced = true;
         window.updateAdminUiState?.();
       }

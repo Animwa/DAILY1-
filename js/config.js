@@ -16,6 +16,29 @@ const APP_CONFIG = {
   }
 };
 
+function getTodayISO() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().split('T')[0];
+}
+
+function getCurrentMonthISO() {
+  return getTodayISO().slice(0, 7);
+}
+
+function normalizeDateISO(val) {
+  if (!val) return '';
+  const str = String(val).trim();
+  const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    const offset = parsed.getTimezoneOffset() * 60000;
+    return new Date(parsed.getTime() - offset).toISOString().split('T')[0];
+  }
+  return str;
+}
+
 function getApiUrl() {
   const saved = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.API_URL);
   if (saved) return saved;
@@ -25,8 +48,43 @@ function getApiUrl() {
   return '';
 }
 
+function setSessionPinForToday(pin) {
+  const clean = String(pin || '').trim();
+  if (!clean) {
+    sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+    return;
+  }
+  sessionStorage.setItem(
+    APP_CONFIG.STORAGE_KEYS.SESSION_PIN,
+    JSON.stringify({ pin: clean, date: getTodayISO() })
+  );
+}
+
+function clearSessionPin() {
+  sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+}
+
 function getSessionPin() {
-  return sessionStorage.getItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN) || '';
+  const raw = sessionStorage.getItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+  if (!raw) return '';
+  const today = getTodayISO();
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.date === today && parsed.pin) {
+        return String(parsed.pin).trim();
+      }
+      sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+      return '';
+    }
+  } catch (_) {
+    // Kompatibilitas lama jika tersimpan string mentah: validkan hanya untuk hari ini
+    sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+    return '';
+  }
+
+  return '';
 }
 
 function getBudgetLimit() {
@@ -36,12 +94,6 @@ function getBudgetLimit() {
     return Number(window.LOCAL_CONFIG.BUDGET_LIMIT) || 2000000;
   }
   return 2000000;
-}
-
-function getTodayISO() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60000;
-  return new Date(now.getTime() - offset).toISOString().split('T')[0];
 }
 
 function formatRupiah(num) {

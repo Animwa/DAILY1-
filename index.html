@@ -69,11 +69,21 @@
 
         <article class="card">
           <div class="card-header">
-            <span class="card-label">Prioritas Hari Ini</span>
-            <span class="badge" id="todayTodoCount">0 tugas</span>
+            <span class="card-label">Agenda Kalender Hari Ini</span>
+            <span class="badge" id="todayAgendaCount">0 agenda</span>
           </div>
-          <ul class="clean-list" id="todayTodoList">
-            <li class="empty-state">Belum ada tugas aktif.</li>
+          <ul class="clean-list" id="todayAgendaList">
+            <li class="empty-state">Tidak ada agenda kalender hari ini.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <span class="card-label">Target Aktif</span>
+            <span class="badge" id="todayTargetCount">0 target</span>
+          </div>
+          <ul class="clean-list" id="todayTargetList">
+            <li class="empty-state">Belum ada target terdaftar.</li>
           </ul>
         </article>
       </section>
@@ -168,7 +178,6 @@
           <button type="button" class="sub-tab active" data-sub="tr-kalender">Kalender</button>
           <button type="button" class="sub-tab" data-sub="tr-habit">Habit</button>
           <button type="button" class="sub-tab" data-sub="tr-target">Target</button>
-          <button type="button" class="sub-tab" data-sub="tr-olahraga">Olahraga</button>
         </div>
 
         <!-- Kalender & Jurnal -->
@@ -182,55 +191,70 @@
             <div class="calendar-grid" id="calendarGrid"></div>
           </div>
           <form id="formKalender" class="card">
-            <span class="card-label">Jurnal Tanggal: <strong id="selectedDateLabel"></strong></span>
-            <input type="text" id="calJudul" class="input" placeholder="Judul agenda / catatan hari ini" required />
-            <textarea id="calCatatan" class="input" rows="2" placeholder="Detail catatan harian..." required></textarea>
-            <button type="submit" class="btn-primary">Simpan Catatan Tanggal</button>
+            <span class="card-label">Agenda Tanggal: <strong id="selectedDateLabel"></strong></span>
+            <input type="text" id="calJudul" class="input" placeholder="Judul agenda / kegiatan hari ini" required />
+            <textarea id="calCatatan" class="input" rows="2" placeholder="Detail agenda atau catatan..." required></textarea>
+            <button type="submit" class="btn-primary">Simpan Agenda Tanggal</button>
           </form>
           <div id="calendarNotesList" class="stack"></div>
         </div>
 
         <!-- Habit Tracker -->
         <div id="tr-habit" class="sub-panel">
+          <!-- Form Admin: Buat / Edit Master Kegiatan Habit -->
+          <form id="formHabitMaster" class="card admin-only-block">
+            <div class="card-header">
+              <h2 class="section-title" id="habitFormTitle">Tambah Kegiatan Habit (Admin)</h2>
+              <button type="button" class="text-btn hidden" id="btnCancelEditHabit">Batal Edit</button>
+            </div>
+            <input type="text" id="habitNameInput" class="input" placeholder="Nama kegiatan (misal: Lari Pagi 20 Menit, Tilawah)" required />
+            <input type="text" id="habitAdminNoteInput" class="input" placeholder="Catatan / panduan kegiatan untuk viewer (opsional)" />
+            <button type="submit" class="btn-primary" id="btnSubmitHabitMaster">Simpan Kegiatan</button>
+          </form>
+
+          <!-- Kontrol Tanggal & Status Pelaksanaan Viewer -->
           <div class="card">
             <div class="card-header">
-              <span class="card-label">Konsistensi Hari Ini</span>
-              <span class="badge" id="habitConsistencyBadge">0%</span>
+              <span class="card-label">Checklist Pelaksanaan Habit</span>
+              <span class="badge" id="habitConsistencyBadge">0% Selesai</span>
             </div>
-            <form id="formHabit" class="form-row">
-              <input type="text" id="habitNameInput" class="input" placeholder="Tambah kebiasaan baru..." required />
-              <button type="submit" class="btn-primary">+</button>
-            </form>
+            <div class="form-row">
+              <label for="habitDatePicker" class="field-label" style="white-space: nowrap;">Tanggal:</label>
+              <input type="date" id="habitDatePicker" class="input" />
+            </div>
+            <p class="card-sub">Centang kegiatan yang sudah dilakukan dan isi catatan pelaksanaan harian (dapat diisi tanpa PIN).</p>
           </div>
+
           <div id="habitListContainer" class="stack"></div>
+
+          <!-- Progres & Rekap Bulanan Habit -->
+          <article class="card">
+            <div class="card-header">
+              <h2 class="section-title">Progres Bulanan Habit</h2>
+              <span class="badge" id="habitMonthlyPctBadge">0%</span>
+            </div>
+            <div class="form-row">
+              <label for="habitMonthPicker" class="field-label" style="white-space: nowrap;">Bulan:</label>
+              <input type="month" id="habitMonthPicker" class="input" />
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="habitMonthlyBar"></div></div>
+            <p class="card-sub" id="habitMonthlySummary">Memuat rekap bulanan...</p>
+            <div id="habitMonthlyRecapList" class="stack"></div>
+          </article>
         </div>
 
         <!-- Target -->
         <div id="tr-target" class="sub-panel">
           <form id="formTarget" class="card">
             <h2 class="section-title">Tambah Target</h2>
-            <input type="text" id="targetJudul" class="input" placeholder="Nama target (misal: Khatam Juz 30)" required />
+            <input type="text" id="targetJudul" class="input" placeholder="Nama target (misal: Selesaikan Bab 3 Skripsi)" required />
             <div class="form-row">
-              <input type="number" id="targetProgres" class="input" min="0" max="100" value="0" placeholder="Progres %" />
-              <input type="date" id="targetTenggat" class="input" />
+              <label for="targetTenggat" class="field-label" style="white-space: nowrap;">Tanggal Target:</label>
+              <input type="date" id="targetTenggat" class="input" required />
             </div>
             <button type="submit" class="btn-primary">Simpan Target</button>
           </form>
           <div id="targetListContainer" class="stack"></div>
-        </div>
-
-        <!-- Olahraga -->
-        <div id="tr-olahraga" class="sub-panel">
-          <form id="formOlahraga" class="card">
-            <h2 class="section-title">Catat Sesi Olahraga</h2>
-            <div class="form-row">
-              <input type="text" id="sportJenis" class="input" placeholder="Jenis (Lari, Push-up, Sepeda)" required />
-              <input type="number" id="sportDurasi" class="input" min="1" placeholder="Menit" required />
-            </div>
-            <input type="text" id="sportCatatan" class="input" placeholder="Catatan sesi (misal: 3 set x 15 repetisi)" />
-            <button type="submit" class="btn-primary">Simpan Sesi</button>
-          </form>
-          <div id="sportListContainer" class="stack"></div>
         </div>
       </section>
 
@@ -265,7 +289,14 @@
             <input type="text" id="finKategori" class="input" placeholder="Kategori (Makan, Gaji, Riset)" required />
             <input type="number" id="finNominal" class="input" min="1" placeholder="Nominal (Rp)" required />
           </div>
-          <input type="text" id="finKeterangan" class="input" placeholder="Metode / Keterangan (Cash, QRIS, Transfer)" />
+          <div class="form-row">
+            <select id="finMetode" class="input" aria-label="Metode Pembayaran" required>
+              <option value="Cash">Cash</option>
+              <option value="QRIS">QRIS</option>
+              <option value="TF">TF</option>
+            </select>
+            <input type="text" id="finKeterangan" class="input" placeholder="Keterangan tambahan (opsional)" />
+          </div>
           <button type="submit" class="btn-primary">Simpan Transaksi</button>
         </form>
 
@@ -278,7 +309,6 @@
           <h2 class="section-title">Tambah Item Cepat</h2>
           <div class="form-row">
             <select id="noteTipe" class="input">
-              <option value="todo">To-Do Harian</option>
               <option value="note">Quick Note / Ide</option>
               <option value="link">Pintasan Tautan</option>
             </select>
@@ -287,9 +317,6 @@
           <input type="text" id="noteIsi" class="input" placeholder="Detail catatan atau URL (https://...)" required />
           <button type="submit" class="btn-primary">Simpan</button>
         </form>
-
-        <h3 class="group-heading">To-Do List</h3>
-        <div id="todoListContainer" class="stack"></div>
 
         <h3 class="group-heading">Quick Notes & Ide</h3>
         <div id="notesListContainer" class="stack"></div>
@@ -328,13 +355,11 @@
   <dialog id="settingsModal" class="modal">
     <form method="dialog" class="modal-box" id="settingsForm">
       <h2 class="section-title">Pengaturan & PIN Edit</h2>
-      <p class="card-sub">Membaca data tidak butuh PIN. PIN hanya dipakai saat menambah, mengubah, atau menghapus data.</p>
+      <p class="card-sub">Membaca data dan mengisi checklist habit harian tidak butuh PIN. PIN berlaku selama hari ini hingga ganti hari atau tab ditutup.</p>
       <label class="field-label">URL Web App Google Apps Script</label>
       <input type="url" id="cfgApiUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec" required />
-      <label class="field-label">PIN Edit (Disimpan sementara di sesi browser)</label>
-      <input type="password" id="cfgPin" class="input" placeholder="Masukkan PIN untuk mengedit data" />
-      <label class="field-label">Batas Anggaran Bulanan (Rp)</label>
-      <input type="number" id="cfgBudget" class="input" min="10000" value="2000000" />
+      <label class="field-label">PIN Edit (Aktif untuk hari ini saja)</label>
+      <input type="password" id="cfgPin" class="input" placeholder="Masukkan PIN admin" />
       <div class="form-row">
         <button type="submit" class="btn-primary">Simpan</button>
         <button type="button" class="btn-secondary" id="btnCloseSettings">Batal</button>

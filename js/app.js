@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  // Status Gerigi Tersembunyi & Visibilitas Tombol Hapus (Admin Synced)
+  // Status Gerigi Tersembunyi & Visibilitas Tombol Admin (Admin Synced)
   const btnSettings = document.getElementById('btnSettings');
   const headerTrigger = document.getElementById('appHeaderTrigger') || document.querySelector('.topbar > div');
   let adminGearUnlocked = false;
@@ -82,8 +82,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return new Promise((resolve) => {
       pendingPinResolver = resolve;
       document.getElementById('cfgApiUrl').value = getApiUrl();
-      document.getElementById('cfgPin').value = '';
-      document.getElementById('cfgBudget').value = getBudgetLimit();
+      document.getElementById('cfgPin').value = getSessionPin();
       modal.showModal();
     });
   };
@@ -91,7 +90,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnSettings?.addEventListener('click', () => {
     document.getElementById('cfgApiUrl').value = getApiUrl();
     document.getElementById('cfgPin').value = getSessionPin();
-    document.getElementById('cfgBudget').value = getBudgetLimit();
     modal.showModal();
   });
 
@@ -109,9 +107,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const pinVal = document.getElementById('cfgPin').value.trim();
     localStorage.setItem(APP_CONFIG.STORAGE_KEYS.API_URL, document.getElementById('cfgApiUrl').value.trim());
     if (pinVal) {
-      sessionStorage.setItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN, pinVal);
+      setSessionPinForToday(pinVal);
     } else {
-      sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+      clearSessionPin();
     }
     localStorage.setItem(APP_CONFIG.STORAGE_KEYS.BUDGET_LIMIT, document.getElementById('cfgBudget').value);
     modal.close();
