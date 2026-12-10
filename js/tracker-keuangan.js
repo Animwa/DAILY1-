@@ -542,7 +542,7 @@ const TrackerKeuanganModule = {
     container.innerHTML = '';
     [...rows].reverse().forEach(r => {
       const prefix = r.jenis === 'masuk' ? '+' : r.jenis === 'keluar' ? '-' : '•';
-      const dateStr = normalizeDateISO(r.tanggal);
+      const dateStr = formatDateLongID(r.tanggal) || normalizeDateISO(r.tanggal);
       container.appendChild(this.createSimpleCard(
         `${r.kategori} (${prefix} ${formatRupiah(r.nominal)})`,
         `${dateStr}${r.keterangan ? ' · ' + r.keterangan : ''}`,
