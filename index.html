@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f5c4c" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://api.open-meteo.com https://api.aladhan.com; img-src 'self' data: https:;" />
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>" />
   <title>MyDaily — Personal Mobile Hub</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,13 +17,13 @@
   <div class="app-shell">
     <!-- Top App Bar -->
     <header class="topbar">
-      <div>
+      <div id="appHeaderTrigger">
         <span class="topbar-date" id="headerDate">Memuat tanggal...</span>
         <h1 class="topbar-title" id="headerTitle">Beranda</h1>
       </div>
       <div class="topbar-actions">
         <button type="button" class="icon-btn" id="btnSync" title="Sinkronkan Data" aria-label="Sinkronkan">↻</button>
-        <button type="button" class="icon-btn" id="btnSettings" title="Pengaturan URL, PIN & Anggaran" aria-label="Pengaturan">⚙</button>
+        <button type="button" class="icon-btn hidden" id="btnSettings" title="Pengaturan URL, PIN & Anggaran" aria-label="Pengaturan">⚙</button>
       </div>
     </header>
 

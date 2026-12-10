@@ -487,3 +487,14 @@ body {
 .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .modal-box { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .field-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
+
+.hidden {
+  display: none !important;
+}
+
+/* Sembunyikan tulisan/tombol hapus bila belum tersinkronisasi ke Google Sheets & mode admin aktif */
+body:not(.is-synced-admin) .btn-delete,
+body:not(.is-synced-admin) .delete-btn,
+body:not(.is-synced-admin) [data-action="delete"] {
+  display: none !important;
+}

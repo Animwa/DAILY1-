@@ -1,4 +1,6 @@
 const SheetsAPI = {
+  isSynced: false,
+
   state: {
     Doa: [],
     Kalender: [],
@@ -27,7 +29,9 @@ const SheetsAPI = {
   async syncAll() {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
-      showToast('Isi URL Web App Apps Script di ikon ⚙');
+      this.isSynced = false;
+      window.updateAdminUiState?.();
+      showToast('Belum terhubung ke spreadsheet.');
       return false;
     }
 
@@ -38,15 +42,21 @@ const SheetsAPI = {
       const json = await res.json();
 
       if (!json.ok) {
+        this.isSynced = false;
+        window.updateAdminUiState?.();
         showToast(json.error || 'Gagal memuat data.');
         return false;
       }
 
       this.state = { ...this.state, ...json.data };
       this.saveCache();
+      this.isSynced = true;
+      window.updateAdminUiState?.();
       showToast('Data tersinkronisasi');
       return true;
     } catch (_) {
+      this.isSynced = false;
+      window.updateAdminUiState?.();
       showToast('Mode offline: menampilkan data cache');
       return false;
     }
@@ -56,7 +66,7 @@ const SheetsAPI = {
   async mutate(sheet, action, payload = {}, id = null) {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
-      showToast('Isi URL Web App Apps Script terlebih dahulu (⚙)');
+      showToast('Belum terhubung ke spreadsheet.');
       return { ok: false };
     }
 
@@ -79,7 +89,11 @@ const SheetsAPI = {
       const json = await res.json();
       if (!json.ok) {
         sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+        window.updateAdminUiState?.();
         showToast(json.error || 'PIN tidak valid.');
+      } else {
+        this.isSynced = true;
+        window.updateAdminUiState?.();
       }
       return json;
     } catch (_) {
