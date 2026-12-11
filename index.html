@@ -113,7 +113,7 @@
           <div class="card">
             <div class="card-header">
               <h2 class="section-title">Doa Pribadi (Google Sheets)</h2>
-              <button type="button" class="btn-primary sm admin-only-block" id="btnOpenDoaForm">+ Tambah Doa</button>
+              <button type="button" class="btn-primary sm" id="btnOpenDoaForm">+ Tambah Doa</button>
             </div>
             <div class="form-row">
               <input type="search" id="doaSearchInput" class="input" placeholder="Cari judul atau arti doa..." />
@@ -128,7 +128,7 @@
             </div>
           </div>
 
-          <form id="formDoa" class="card hidden admin-only-block">
+          <form id="formDoa" class="card hidden">
             <h3 class="section-title">Simpan Doa Baru</h3>
             <input type="text" id="doaJudul" class="input" placeholder="Judul Doa (misal: Doa Sebelum Belajar)" required />
             <select id="doaKategori" class="input">
@@ -352,17 +352,18 @@
     </nav>
   </div>
 
-  <!-- Modal Pengaturan URL Apps Script & PIN Edit -->
+  <!-- Modal sinkronisasi; kontrol PIN hanya muncul melalui akses admin tersembunyi -->
   <dialog id="settingsModal" class="modal">
     <form method="dialog" class="modal-box" id="settingsForm">
-      <h2 class="section-title">Pengaturan & PIN Edit</h2>
-      <p class="card-sub">Membaca data, mengisi checklist habit, menyimpan transaksi, dan menambah item cepat tidak butuh PIN. PIN admin diperlukan untuk mengelola data lainnya dan berlaku sampai hari ini atau tab ditutup.</p>
+      <h2 class="section-title">Sinkronkan Spreadsheet</h2>
       <label class="field-label">URL Web App Google Apps Script</label>
       <input type="url" id="cfgApiUrl" class="input" placeholder="https://script.google.com/macros/s/.../exec" required />
-      <label class="field-label">PIN Edit (Aktif untuk hari ini saja)</label>
-      <input type="password" id="cfgPin" class="input" placeholder="Masukkan PIN admin" />
+      <div id="adminPinControls" class="hidden">
+        <label class="field-label" for="cfgPin">PIN</label>
+        <input type="password" id="cfgPin" class="input" placeholder="PIN" autocomplete="current-password" />
+      </div>
       <div class="form-row">
-        <button type="submit" class="btn-primary">Simpan</button>
+        <button type="submit" class="btn-primary">Simpan & Sinkronkan</button>
         <button type="button" class="btn-secondary" id="btnCloseSettings">Batal</button>
       </div>
     </form>

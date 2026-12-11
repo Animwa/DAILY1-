@@ -109,16 +109,20 @@ const SheetsAPI = {
     }
   },
 
-  // Mutasi admin wajib PIN; penambahan agenda, target, transaksi, dan item cepat boleh tanpa PIN.
+  // Create Doa, agenda, target, transaksi, dan item cepat boleh tanpa PIN.
   async mutate(sheet, action, payload = {}, id = null) {
-    const apiUrl = getApiUrl();
+    let apiUrl = getApiUrl();
     if (!apiUrl) {
-      showToast('Belum terhubung ke spreadsheet.');
-      return { ok: false };
+      if (typeof window.promptApiUrlForSync !== 'function') {
+        showToast('Belum terhubung ke spreadsheet.');
+        return { ok: false };
+      }
+      apiUrl = await window.promptApiUrlForSync();
+      if (!apiUrl) return { ok: false };
     }
 
     const requiresPin = !(action === 'create' &&
-      ['Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheet));
+      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheet));
     let pin = '';
     if (requiresPin) {
       pin = getSessionPin();

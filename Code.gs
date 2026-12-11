@@ -2,7 +2,7 @@
  * Backend Serverless untuk Personal Mobile Hub (MyDaily)
  * - doGet: Baca data tanpa PIN
  * - doPost:
- *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Kalender/Target/Keuangan/Catatan dan toggle HabitLog
+ *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Doa/Kalender/Target/Keuangan/Catatan dan toggle HabitLog
  *   * Aksi khusus viewer 'toggle_habit_log' pada sheet 'HabitLog' diizinkan tanpa PIN admin
  * - initSheets / setupSheets_: Membuat tab & header sesuai ALLOWED_SHEETS
  */
@@ -269,7 +269,7 @@ function doPost(e) {
     }
 
     const publicCreate = action === 'create' &&
-      ['Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheetName);
+      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheetName);
     const providedPin = body.pin !== undefined ? body.pin : (body.payload && body.payload.pin);
     if (!publicCreate && !isWriteAuthorized_(providedPin)) {
       return jsonResponse_({ ok: false, error: 'PIN salah atau belum diisi untuk mengubah data.' });

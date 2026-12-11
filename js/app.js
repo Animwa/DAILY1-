@@ -78,14 +78,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Modal Pengaturan URL & PIN Edit
   const modal = document.getElementById('settingsModal');
-  let pendingPinResolver = null;
+  const pinControls = document.getElementById('adminPinControls');
+  let pendingSettingsResolver = null;
+  let settingsAdminMode = false;
+
+  function openSettings(adminMode, resolver) {
+    settingsAdminMode = adminMode;
+    pendingSettingsResolver = resolver || null;
+    pinControls.classList.toggle('hidden', !adminMode);
+    document.getElementById('cfgApiUrl').value = getApiUrl();
+    document.getElementById('cfgPin').value = adminMode ? getSessionPin() : '';
+    modal.showModal();
+  }
+
+  function cancelPendingSettings() {
+    if (pendingSettingsResolver) {
+      const resolve = pendingSettingsResolver;
+      pendingSettingsResolver = null;
+      resolve(null);
+    }
+  }
 
   btnAdminLogout?.addEventListener('click', () => {
     clearSessionPin();
     adminGearUnlocked = false;
-    if (pendingPinResolver) {
-      pendingPinResolver(null);
-      pendingPinResolver = null;
+    if (pendingSettingsResolver) {
+      cancelPendingSettings();
       modal.close();
     }
     updateAdminUiState();
@@ -94,50 +112,57 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   window.promptPinForEdit = function () {
     return new Promise((resolve) => {
-      pendingPinResolver = resolve;
-      document.getElementById('cfgApiUrl').value = getApiUrl();
-      document.getElementById('cfgPin').value = getSessionPin();
-      modal.showModal();
+      openSettings(true, resolve);
+    });
+  };
+
+  window.promptApiUrlForSync = function () {
+    return new Promise((resolve) => {
+      openSettings(false, resolve);
     });
   };
 
   btnSettings?.addEventListener('click', () => {
-    document.getElementById('cfgApiUrl').value = getApiUrl();
-    document.getElementById('cfgPin').value = getSessionPin();
-    modal.showModal();
+    openSettings(true);
   });
 
   document.getElementById('btnCloseSettings').addEventListener('click', () => {
     modal.close();
     updateAdminUiState();
-    if (pendingPinResolver) {
-      pendingPinResolver(null);
-      pendingPinResolver = null;
-    }
+    cancelPendingSettings();
   });
+
+  modal.addEventListener('cancel', cancelPendingSettings);
 
   document.getElementById('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const pinVal = document.getElementById('cfgPin').value.trim();
     localStorage.setItem(APP_CONFIG.STORAGE_KEYS.API_URL, document.getElementById('cfgApiUrl').value.trim());
-    if (pinVal) {
-      setSessionPinForToday(pinVal);
-    } else {
-      clearSessionPin();
+    if (settingsAdminMode) {
+      if (pinVal) {
+        setSessionPinForToday(pinVal);
+      } else {
+        clearSessionPin();
+      }
     }
     modal.close();
     updateAdminUiState();
 
-    if (pendingPinResolver) {
-      const resolve = pendingPinResolver;
-      pendingPinResolver = null;
-      resolve(pinVal || null);
-    } else {
-      await fullSync();
+    const syncOk = await fullSync();
+    if (pendingSettingsResolver) {
+      const resolve = pendingSettingsResolver;
+      pendingSettingsResolver = null;
+      resolve(settingsAdminMode ? (pinVal || null) : (syncOk ? getApiUrl() : null));
     }
   });
 
-  document.getElementById('btnSync').addEventListener('click', () => fullSync());
+  document.getElementById('btnSync').addEventListener('click', async () => {
+    if (!getApiUrl()) {
+      await window.promptApiUrlForSync();
+      return;
+    }
+    await fullSync();
+  });
 
   // Inisialisasi Modul
   SheetsAPI.loadCache();
