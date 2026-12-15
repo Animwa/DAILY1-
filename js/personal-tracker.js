@@ -8,6 +8,7 @@ const PersonalTrackerModule = {
 
   init() {
     this.load();
+    this.mergeIbadahSheetRows(SheetsAPI.state['Progres Ibadah'] || []);
     this.renderCustomDhikrOptions();
     this.bindDhikr();
     this.bindCustomDhikrAdmin();
@@ -968,7 +969,8 @@ const PersonalTrackerModule = {
       pageAuto: session.pageAuto === true,
       juz: session.juz === '' || session.juz == null ? '' : Number(session.juz),
       note: typeof session.note === 'string' ? session.note.slice(0, 500) : '',
-      savedAt
+      savedAt,
+      sheetSynced: session.sheetSynced === true
     };
     if (kind === 'reading') {
       return {
@@ -1001,6 +1003,117 @@ const PersonalTrackerModule = {
     return Array.isArray(sessions) ? sessions : [];
   },
 
+  setIbadahSyncStatus(message, state) {
+    const status = document.getElementById('ibadahSyncStatus');
+    if (!status) return;
+    status.textContent = message;
+    status.dataset.state = state;
+  },
+
+  mergeIbadahSheetRows(rows) {
+    const merged = { reading: {}, murojaah: {} };
+    const remoteIds = new Set();
+    const pending = [];
+    const addSession = (kind, date, session) => {
+      if (!merged[kind][date]) merged[kind][date] = [];
+      merged[kind][date].push(session);
+    };
+
+    (Array.isArray(rows) ? rows : []).forEach(row => {
+      if (!row || !['reading', 'murojaah'].includes(String(row.kind || ''))) return;
+      const kind = String(row.kind);
+      const date = normalizeDateISO(row.date);
+      const id = String(row.id || '');
+      if (!id || !this.isValidISODate(date)) return;
+      const session = this.normalizeIbadahSession(kind, {
+        id,
+        surah: row.surah,
+        surahId: row.surah_id,
+        ayat: row.ayat,
+        startSurah: row.start_surah,
+        startSurahId: row.start_surah_id,
+        startAyat: row.start_ayat,
+        endSurah: row.end_surah,
+        endSurahId: row.end_surah_id,
+        endAyat: row.end_ayat,
+        page: row.page,
+        pageAuto: row.page_auto === true || String(row.page_auto).toLowerCase() === 'true',
+        juz: row.juz,
+        note: row.note,
+        savedAt: typeof row.saved_at === 'string' ? row.saved_at : '',
+        sheetSynced: true
+      });
+      session.sheetSynced = true;
+      remoteIds.add(id);
+      addSession(kind, date, session);
+    });
+
+    ['reading', 'murojaah'].forEach(kind => {
+      Object.keys(this.state.ibadah[kind]).forEach(date => {
+        this.getIbadahSessions(kind, date).forEach(existing => {
+          if (remoteIds.has(String(existing.id)) || existing.sheetSynced === true) return;
+          const session = this.normalizeIbadahSession(kind, existing);
+          session.sheetSynced = false;
+          addSession(kind, date, session);
+          pending.push({ kind, date, session });
+        });
+      });
+    });
+
+    this.state.ibadah = merged;
+    return pending;
+  },
+
+  async syncIbadahFromSheets() {
+    if (!getApiUrl()) {
+      this.setIbadahSyncStatus(
+        'Progres tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
+        'local'
+      );
+      return false;
+    }
+    if (SheetsAPI.hasIbadahSheet === false) {
+      this.setIbadahSyncStatus(
+        'Backend spreadsheet belum mendukung progres ibadah. Perbarui Code.gs dan deploy ulang Web App.',
+        'error'
+      );
+      return false;
+    }
+
+    this.setIbadahSyncStatus('Menggabungkan progres dan mengirim sesi yang tertunda…', 'loading');
+    const pending = this.mergeIbadahSheetRows(SheetsAPI.state['Progres Ibadah'] || []);
+    if (!this.save()) {
+      this.setIbadahSyncStatus('Progres tetap tersedia di perangkat, tetapi cache lokal gagal disimpan.', 'error');
+      return false;
+    }
+    this.renderIbadahHistory();
+
+    let failed = false;
+    for (const item of pending) {
+      const result = await SheetsAPI.createIbadahSession(item.kind, item.date, item.session);
+      if (!result.ok) {
+        failed = true;
+        continue;
+      }
+      const saved = this.getIbadahSessions(item.kind, item.date)
+        .find(session => session.id === item.session.id);
+      if (saved) saved.sheetSynced = true;
+    }
+
+    if (!this.save()) {
+      this.setIbadahSyncStatus('Spreadsheet tersinkron, tetapi cache lokal gagal diperbarui.', 'error');
+      return false;
+    }
+    this.renderIbadahHistory();
+    this.setIbadahSyncStatus(
+      failed
+        ? 'Sebagian progres masih lokal; sinkronisasi ulang untuk mencoba kembali.'
+        : 'Progres baca dan muroja’ah tersinkron dengan spreadsheet.',
+      failed ? 'error' : 'synced'
+    );
+    return !failed;
+  },
+
   appendIbadahSession(kind, date, session) {
     const existing = this.getIbadahSessions(kind, date);
     const next = [...existing, session];
@@ -1011,6 +1124,10 @@ const PersonalTrackerModule = {
       return false;
     }
     this.renderIbadahHistory();
+    this.syncIbadahFromSheets().catch(error => {
+      console.error('Sinkronisasi progres ibadah gagal:', error);
+      this.setIbadahSyncStatus(`Progres tersimpan lokal. Sinkronisasi gagal: ${error.message}`, 'error');
+    });
     return true;
   },
 
@@ -1066,7 +1183,7 @@ const PersonalTrackerModule = {
       savedAt: new Date().toISOString()
     };
     if (this.appendIbadahSession('reading', date, session)) {
-      showToast('Sesi membaca Al-Qur’an disimpan di perangkat ini.');
+      showToast('Sesi membaca disimpan. Sinkronisasi spreadsheet akan dicoba.');
     }
   },
 
@@ -1129,7 +1246,7 @@ const PersonalTrackerModule = {
       savedAt: new Date().toISOString()
     };
     if (this.appendIbadahSession('murojaah', date, session)) {
-      showToast('Sesi muroja’ah disimpan di perangkat ini.');
+      showToast('Sesi muroja’ah disimpan. Sinkronisasi spreadsheet akan dicoba.');
     }
   },
 
@@ -1218,13 +1335,19 @@ const PersonalTrackerModule = {
     endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${endpoint.juzInput.value} · Hal. ${endpoint.pageInput.value}`;
   },
 
-  deleteIbadahSession(kind, date, id) {
+  async deleteIbadahSession(kind, date, id) {
     if (!document.body.classList.contains('is-synced-admin')) {
       showToast('Hapus progres hanya tersedia untuk admin yang tersinkronisasi.');
       return;
     }
     if (!confirm('Hapus sesi ini? Sesi lain pada tanggal yang sama tidak akan terpengaruh.')) return;
     const existing = this.getIbadahSessions(kind, date);
+    const target = existing.find(session => session.id === id);
+    if (!target) return;
+    if (target.sheetSynced) {
+      const result = await SheetsAPI.deleteIbadahSession(id);
+      if (!result.ok) return;
+    }
     const next = existing.filter(session => session.id !== id);
     if (next.length === existing.length) return;
     if (next.length) this.state.ibadah[kind][date] = next;
@@ -1234,6 +1357,10 @@ const PersonalTrackerModule = {
       return;
     }
     this.renderIbadahHistory();
+    this.setIbadahSyncStatus(
+      target.sheetSynced ? 'Sesi dihapus dari perangkat dan spreadsheet.' : 'Sesi lokal dihapus.',
+      target.sheetSynced ? 'synced' : 'local'
+    );
   },
 
   renderIbadahHistory() {

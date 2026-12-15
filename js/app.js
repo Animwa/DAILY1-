@@ -162,6 +162,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     await fullSync();
   });
 
+  document.getElementById('btnSyncIbadah').addEventListener('click', async () => {
+    if (!getApiUrl()) {
+      await window.promptApiUrlForSync();
+      return;
+    }
+    await fullSync();
+  });
+
   // Inisialisasi Modul
   SheetsAPI.loadCache();
   DoaCustomModule.init();
@@ -196,9 +204,18 @@ function registerServiceWorker() {
 async function fullSync() {
   const ok = await SheetsAPI.syncAll();
   if (ok) {
+    await PersonalTrackerModule.syncIbadahFromSheets();
     DoaCustomModule.render();
     TrackerKeuanganModule.renderAll();
     PersonalTrackerModule.renderAll();
+  } else {
+    const hasApiUrl = Boolean(getApiUrl());
+    PersonalTrackerModule.setIbadahSyncStatus(
+      hasApiUrl
+        ? 'Spreadsheet tidak dapat dijangkau. Progres tetap tersimpan lokal dan akan dicoba lagi.'
+        : 'Progres tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
+      hasApiUrl ? 'error' : 'local'
+    );
   }
   await PersonalTrackerModule.syncCycleFromSheets(false);
   window.updateAdminUiState?.();

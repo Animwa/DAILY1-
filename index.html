@@ -118,7 +118,11 @@
         </div>
 
         <div id="ibadah-progres" class="sub-panel">
-          <p class="card-sub">Catatan ibadah disimpan lokal per tanggal. Form baru mengisi posisi terakhir agar mudah melanjutkan.</p>
+          <p class="card-sub">Progres bacaan dan muroja'ah disimpan lokal dan dibagikan dengan pengguna aplikasi lain melalui spreadsheet. Form baru mengisi posisi terakhir agar mudah melanjutkan.</p>
+          <div class="cycle-sync-row">
+            <p id="ibadahSyncStatus" class="cycle-sync-status" data-state="local" role="status" aria-live="polite">Progres tersimpan di perangkat; belum disinkronkan.</p>
+            <button type="button" class="btn-secondary" id="btnSyncIbadah">Sinkronkan</button>
+          </div>
           <form id="formIbadahReading" class="card">
             <h2 class="section-title">Membaca Al-Qur'an</h2>
             <label class="field-label" for="ibadahReadingDate">Tanggal catatan</label>

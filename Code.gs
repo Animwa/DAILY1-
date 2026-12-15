@@ -2,10 +2,11 @@
  * Backend Serverless untuk Personal Mobile Hub (MyDaily)
  * - doGet: Baca data tanpa PIN
  * - doPost:
- *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Doa/Kalender/Target/Keuangan/Catatan dan toggle HabitLog
+ *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Doa/Kalender/Target/Keuangan/Catatan/Progres Ibadah dan toggle HabitLog
  *   * DzikirCustom hanya dapat dikelola Admin dengan PIN
  *   * Pemantauan siklus dibaca dan diubah hanya setelah verifikasi PIN Admin
  *   * Aksi khusus viewer 'toggle_habit_log' pada sheet 'HabitLog' diizinkan tanpa PIN admin
+ *   * Progres Ibadah dapat dibaca/ditambahkan pengguna aplikasi; penghapusan memerlukan PIN Admin
  * - initSheets / setupSheets_: Membuat tab & header sesuai ALLOWED_SHEETS
  */
 
@@ -19,6 +20,12 @@ const ALLOWED_SHEETS = {
   Catatan: ['id', 'tipe', 'judul', 'isi', 'status', 'created_at'],
   DzikirCustom: ['id', 'nama', 'latin', 'arab', 'arti', 'created_at'],
   JenisOlahraga: ['id', 'nama', 'created_at'],
+  'Progres Ibadah': [
+    'id', 'kind', 'date', 'surah', 'surah_id', 'ayat',
+    'start_surah', 'start_surah_id', 'start_ayat',
+    'end_surah', 'end_surah_id', 'end_ayat',
+    'page', 'page_auto', 'juz', 'note', 'saved_at'
+  ],
   'Pemantauan siklus': ['id', 'jenis', 'tanggal', 'start_date', 'cycle_length', 'period_length', 'status', 'symptoms', 'updated_at']
 };
 
@@ -194,7 +201,9 @@ function readSheetData_(ss, sheetName) {
       headers.forEach((key, idx) => {
         let val = row[idx];
         if (val instanceof Date) {
-          val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+          val = key === 'saved_at'
+            ? val.toISOString()
+            : Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
         }
         obj[key] = val;
       });
@@ -277,11 +286,33 @@ function doPost(e) {
       return jsonResponse_(res);
     }
 
+    if (sheetName === 'Progres Ibadah' && action === 'create_ibadah_session') {
+      return jsonResponse_(createIbadahSession_(sheet, payload || {}));
+    }
+
     const publicCreate = action === 'create' &&
       ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheetName);
     const providedPin = body.pin !== undefined ? body.pin : (body.payload && body.payload.pin);
     if (!publicCreate && !isWriteAuthorized_(providedPin)) {
       return jsonResponse_({ ok: false, error: 'PIN salah atau belum diisi untuk mengubah data.' });
+    }
+
+    if (sheetName === 'Progres Ibadah') {
+      if (action === 'delete_ibadah_session') {
+        const sessionId = String(id || '').trim();
+        if (!/^[A-Za-z0-9._:-]{1,120}$/.test(sessionId)) {
+          return jsonResponse_({ ok: false, error: 'ID sesi progres tidak valid.' });
+        }
+        const rowIndex = findRowById_(sheet, sessionId);
+        if (rowIndex !== -1) sheet.deleteRow(rowIndex);
+        return jsonResponse_({
+          ok: true,
+          id: sessionId,
+          deleted: rowIndex !== -1,
+          message: rowIndex === -1 ? 'Sesi sudah tidak ada.' : 'Sesi progres dihapus.'
+        });
+      }
+      return jsonResponse_({ ok: false, error: 'Aksi progres ibadah tidak diizinkan.' });
     }
 
     if (sheetName === 'Pemantauan siklus' && action === 'read_cycle') {
@@ -407,6 +438,120 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function createIbadahSession_(sheet, payload) {
+  const validation = validateIbadahSession_(payload);
+  if (!validation.ok) return validation;
+
+  const record = validation.data;
+  const existingRow = findRowById_(sheet, record.id);
+  const headers = ALLOWED_SHEETS['Progres Ibadah'];
+  if (existingRow !== -1) {
+    const values = sheet.getRange(existingRow, 1, 1, headers.length).getValues()[0];
+    const existing = {};
+    headers.forEach((header, index) => {
+      existing[header] = values[index];
+    });
+    return { ok: true, id: record.id, duplicate: true, data: existing };
+  }
+
+  const rowData = headers.map(header => sanitizeCell_(record[header]));
+  sheet.appendRow(rowData);
+  const savedRecord = {};
+  headers.forEach((header, index) => {
+    savedRecord[header] = rowData[index];
+  });
+  return {
+    ok: true,
+    id: record.id,
+    duplicate: false,
+    data: savedRecord,
+    message: 'Progres ibadah berhasil disimpan.'
+  };
+}
+
+function validateIbadahSession_(payload) {
+  const id = String(payload.id || '').trim();
+  const kind = String(payload.kind || '').trim();
+  const date = normalizeDateStr_(payload.date || '');
+  if (!/^[A-Za-z0-9._:-]{1,120}$/.test(id)) {
+    return { ok: false, error: 'ID sesi progres tidak valid.' };
+  }
+  if (!['reading', 'murojaah'].includes(kind)) {
+    return { ok: false, error: 'Jenis progres ibadah tidak valid.' };
+  }
+  if (!isValidCycleDate_(date)) {
+    return { ok: false, error: 'Tanggal progres ibadah tidak valid.' };
+  }
+
+  const optionalInteger = (value, min, max, label) => {
+    if (value === '' || value === null || value === undefined) {
+      return { ok: true, value: '' };
+    }
+    const number = Number(value);
+    if (!Number.isInteger(number) || number < min || number > max) {
+      return { ok: false, error: `${label} harus berupa angka ${min}–${max}.` };
+    }
+    return { ok: true, value: number };
+  };
+  const text = (value, max, label) => {
+    const result = String(value || '').trim();
+    return result.length <= max
+      ? { ok: true, value: result }
+      : { ok: false, error: `${label} maksimal ${max} karakter.` };
+  };
+  const readInteger = (value, min, max, label) => optionalInteger(value, min, max, label);
+  const fields = {
+    surah: text(payload.surah, 100, 'Nama surat'),
+    surah_id: readInteger(payload.surahId, 1, 114, 'Nomor surat'),
+    ayat: readInteger(payload.ayat, 1, 286, 'Ayat'),
+    start_surah: text(payload.startSurah, 100, 'Surat awal'),
+    start_surah_id: readInteger(payload.startSurahId, 1, 114, 'Nomor surat awal'),
+    start_ayat: readInteger(payload.startAyat, 1, 286, 'Ayat awal'),
+    end_surah: text(payload.endSurah, 100, 'Surat akhir'),
+    end_surah_id: readInteger(payload.endSurahId, 1, 114, 'Nomor surat akhir'),
+    end_ayat: readInteger(payload.endAyat, 1, 286, 'Ayat akhir'),
+    page: readInteger(payload.page, 1, 604, 'Halaman'),
+    juz: readInteger(payload.juz, 1, 30, 'Juz'),
+    note: text(payload.note, 500, 'Catatan')
+  };
+  const invalidField = Object.keys(fields).find(key => !fields[key].ok);
+  if (invalidField) return { ok: false, error: fields[invalidField].error };
+
+  const data = {};
+  Object.keys(fields).forEach(key => {
+    data[key] = fields[key].value;
+  });
+  if (kind === 'reading') {
+    if (!data.surah && !data.ayat && !data.page && !data.juz && !data.note) {
+      return { ok: false, error: 'Isi setidaknya satu posisi atau catatan bacaan.' };
+    }
+    if (data.ayat && !data.surah) {
+      return { ok: false, error: 'Surat diperlukan jika nomor ayat diisi.' };
+    }
+  } else {
+    if (!data.start_surah || !data.end_surah || !data.start_ayat || !data.end_ayat) {
+      return { ok: false, error: 'Surat dan ayat awal serta akhir wajib diisi.' };
+    }
+    if (data.start_surah_id && data.end_surah_id &&
+        (data.end_surah_id < data.start_surah_id ||
+          (data.end_surah_id === data.start_surah_id && data.end_ayat < data.start_ayat))) {
+      return { ok: false, error: 'Posisi akhir muroja’ah tidak boleh sebelum posisi awal.' };
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      id,
+      kind,
+      date,
+      ...data,
+      page_auto: payload.pageAuto === true,
+      saved_at: String(payload.savedAt || new Date().toISOString()).slice(0, 40)
+    }
+  };
 }
 
 function validateCycleRecord_(payload) {

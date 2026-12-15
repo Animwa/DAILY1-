@@ -1,5 +1,6 @@
 const SheetsAPI = {
   isSynced: false,
+  hasIbadahSheet: null,
 
   state: {
     Doa: [],
@@ -11,6 +12,7 @@ const SheetsAPI = {
     Catatan: [],
     DzikirCustom: [],
     JenisOlahraga: [],
+    'Progres Ibadah': [],
     'Pemantauan siklus': []
   },
 
@@ -29,6 +31,7 @@ const SheetsAPI = {
           Catatan: Array.isArray(parsed.Catatan) ? parsed.Catatan : [],
           DzikirCustom: Array.isArray(parsed.DzikirCustom) ? parsed.DzikirCustom : [],
           JenisOlahraga: Array.isArray(parsed.JenisOlahraga) ? parsed.JenisOlahraga : [],
+          'Progres Ibadah': Array.isArray(parsed['Progres Ibadah']) ? parsed['Progres Ibadah'] : [],
           'Pemantauan siklus': Array.isArray(parsed['Pemantauan siklus']) ? parsed['Pemantauan siklus'] : []
         };
       }
@@ -71,8 +74,10 @@ const SheetsAPI = {
       }
 
       const incoming = json.data || {};
+      this.hasIbadahSheet = Array.isArray(incoming['Progres Ibadah']);
       const cachedCustomDhikr = this.state.DzikirCustom || [];
       const cachedExerciseTypes = this.state.JenisOlahraga || [];
+      const cachedIbadahProgress = this.state['Progres Ibadah'] || [];
       const cachedCycleData = this.state['Pemantauan siklus'] || [];
       this.state = {
         Doa: Array.isArray(incoming.Doa) ? incoming.Doa : [],
@@ -84,6 +89,9 @@ const SheetsAPI = {
         Catatan: Array.isArray(incoming.Catatan) ? incoming.Catatan : [],
         DzikirCustom: Array.isArray(incoming.DzikirCustom) ? incoming.DzikirCustom : cachedCustomDhikr,
         JenisOlahraga: Array.isArray(incoming.JenisOlahraga) ? incoming.JenisOlahraga : cachedExerciseTypes,
+        'Progres Ibadah': Array.isArray(incoming['Progres Ibadah'])
+          ? incoming['Progres Ibadah']
+          : cachedIbadahProgress,
         'Pemantauan siklus': Array.isArray(incoming['Pemantauan siklus'])
           ? incoming['Pemantauan siklus']
           : cachedCycleData
@@ -160,6 +168,90 @@ const SheetsAPI = {
     const result = await this.mutate('Pemantauan siklus', 'delete_cycle_record', {}, id);
     if (!result.ok) return result;
     this.state['Pemantauan siklus'] = (this.state['Pemantauan siklus'] || [])
+      .filter(row => String(row.id) !== String(id));
+    this.saveCache();
+    return result;
+  },
+
+  async createIbadahSession(kind, date, session) {
+    const apiUrl = getApiUrl();
+    if (!apiUrl) {
+      return { ok: false, skipped: true, error: 'Atur URL spreadsheet untuk menyinkronkan progres.' };
+    }
+
+    const payload = {
+      id: session.id,
+      kind,
+      date,
+      surah: session.surah || '',
+      surahId: session.surahId || '',
+      ayat: session.ayat || '',
+      startSurah: session.startSurah || '',
+      startSurahId: session.startSurahId || '',
+      startAyat: session.startAyat || '',
+      endSurah: session.endSurah || '',
+      endSurahId: session.endSurahId || '',
+      endAyat: session.endAyat || '',
+      page: session.page || '',
+      pageAuto: session.pageAuto === true,
+      juz: session.juz || '',
+      note: session.note || '',
+      savedAt: session.savedAt || ''
+    };
+
+    try {
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          sheet: 'Progres Ibadah',
+          action: 'create_ibadah_session',
+          payload
+        })
+      });
+      const result = await response.json();
+      if (!result.ok) {
+        showToast(result.error || 'Gagal menyinkronkan progres ibadah.');
+        return result;
+      }
+
+      const row = result.data || {
+        id: payload.id,
+        kind: payload.kind,
+        date: payload.date,
+        surah: payload.surah,
+        surah_id: payload.surahId,
+        ayat: payload.ayat,
+        start_surah: payload.startSurah,
+        start_surah_id: payload.startSurahId,
+        start_ayat: payload.startAyat,
+        end_surah: payload.endSurah,
+        end_surah_id: payload.endSurahId,
+        end_ayat: payload.endAyat,
+        page: payload.page,
+        page_auto: payload.pageAuto,
+        juz: payload.juz,
+        note: payload.note,
+        saved_at: payload.savedAt
+      };
+      const rows = [...(this.state['Progres Ibadah'] || [])];
+      const rowIndex = rows.findIndex(item => String(item.id) === String(row.id));
+      if (rowIndex >= 0) rows[rowIndex] = row;
+      else rows.push(row);
+      this.state['Progres Ibadah'] = rows;
+      this.saveCache();
+      return result;
+    } catch (error) {
+      showToast(`Koneksi gagal saat menyinkronkan progres: ${error.message}`);
+      return { ok: false, error: error.message };
+    }
+  },
+
+  async deleteIbadahSession(id) {
+    const result = await this.mutate('Progres Ibadah', 'delete_ibadah_session', {}, id);
+    if (!result.ok) return result;
+    this.state['Progres Ibadah'] = (this.state['Progres Ibadah'] || [])
       .filter(row => String(row.id) !== String(id));
     this.saveCache();
     return result;
