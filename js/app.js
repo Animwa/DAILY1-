@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
+  registerServiceWorker();
   document.getElementById('headerDate').textContent = formatDateLongID(getTodayISO());
 
   // Navigasi Bottom Tab Bar
@@ -181,6 +182,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     await fullSync();
   }
 });
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+
+  navigator.serviceWorker.register('./sw.js')
+    .catch(error => {
+      console.error('Service Worker gagal didaftarkan:', error);
+      showToast('Mode offline belum tersedia. Periksa koneksi atau konfigurasi hosting.');
+    });
+}
 
 async function fullSync() {
   const ok = await SheetsAPI.syncAll();

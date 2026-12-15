@@ -1270,23 +1270,65 @@ const PersonalTrackerModule = {
           const label = document.createElement('strong');
           label.className = 'ibadah-session-label';
           label.textContent = `Sesi ${index + 1}`;
-          const text = document.createElement('p');
-          text.className = 'recap-item';
-          const details = group.kind === 'reading'
-            ? [
+          content.appendChild(label);
+          if (group.kind === 'murojaah') {
+            const details = document.createElement('div');
+            details.className = 'murojaah-session-details';
+            [
+              ['Awal', session.startSurah, session.startAyat],
+              ['Akhir', session.endSurah, session.endAyat]
+            ].forEach(([point, surah, ayat]) => {
+              const endpoint = document.createElement('div');
+              endpoint.className = 'murojaah-endpoint';
+              const endpointLabel = document.createElement('span');
+              endpointLabel.className = 'murojaah-endpoint-label';
+              endpointLabel.textContent = point;
+              const endpointValue = document.createElement('span');
+              endpointValue.className = 'murojaah-endpoint-value';
+              endpointValue.textContent = `${surah || '—'} · Ayat ${ayat || '—'}`;
+              endpoint.append(endpointLabel, endpointValue);
+              details.appendChild(endpoint);
+            });
+            const metadata = [
+              session.page ? `Halaman akhir ${session.page}` : '',
+              session.juz ? `Juz akhir ${session.juz}` : ''
+            ].filter(Boolean);
+            if (session.savedAt) {
+              const savedDate = new Date(session.savedAt);
+              if (!Number.isNaN(savedDate.getTime())) {
+                metadata.push(`Pukul ${new Intl.DateTimeFormat('id-ID', {
+                  hour: '2-digit',
+                  minute: '2-digit'
+                }).format(savedDate)}`);
+              }
+            }
+            if (metadata.length) {
+              const meta = document.createElement('p');
+              meta.className = 'murojaah-session-meta';
+              meta.textContent = metadata.join(' · ');
+              details.appendChild(meta);
+            }
+            if (session.note) {
+              const note = document.createElement('p');
+              note.className = 'murojaah-session-note';
+              note.textContent = session.note;
+              details.appendChild(note);
+            }
+            content.appendChild(details);
+          } else {
+            const text = document.createElement('p');
+            text.className = 'recap-item';
+            text.textContent = [
+              [
                 session.surah,
                 session.ayat ? `ayat ${session.ayat}` : '',
                 session.page ? `hal. ${session.page}` : '',
                 session.juz ? `juz ${session.juz}` : ''
-              ]
-            : [
-                `Awal: ${session.startSurah || '—'} ayat ${session.startAyat || '—'}`,
-                `Akhir: ${session.endSurah || '—'} ayat ${session.endAyat || '—'}`,
-                session.page ? `hal. ${session.page}` : '',
-                session.juz ? `juz ${session.juz}` : ''
-              ];
-          text.textContent = [details.filter(Boolean).join(' · '), session.note].filter(Boolean).join(' — ');
-          content.append(label, text);
+              ].filter(Boolean).join(' · '),
+              session.note
+            ].filter(Boolean).join(' — ');
+            content.appendChild(text);
+          }
           const remove = document.createElement('button');
           remove.type = 'button';
           remove.className = 'ibadah-session-remove';
