@@ -37,7 +37,7 @@ const PersonalTrackerModule = {
       const legacyIbadah = validObject(saved.ibadah)
         ? saved.ibadah
         : (validObject(saved.bacaan) ? saved.bacaan : saved.quran);
-      const shouldMigrateIbadah = !validObject(saved.ibadah) &&
+      let shouldMigrateIbadah = !validObject(saved.ibadah) &&
         (validObject(saved.bacaan) || validObject(saved.quran));
       if (validObject(saved.dhikr)) {
         Object.assign(this.state.dhikr, saved.dhikr);
@@ -92,7 +92,22 @@ const PersonalTrackerModule = {
         if (!validObject(this.state.ibadah.murojaah)) this.state.ibadah.murojaah = {};
         ['reading', 'murojaah'].forEach(kind => {
           Object.keys(this.state.ibadah[kind]).forEach(date => {
-            if (!validObject(this.state.ibadah[kind][date])) delete this.state.ibadah[kind][date];
+            const stored = this.state.ibadah[kind][date];
+            const sessions = Array.isArray(stored) ? stored : (validObject(stored) ? [stored] : []);
+            if (!Array.isArray(stored) || sessions.some(session =>
+              !validObject(session) || !session.id ||
+              (kind === 'murojaah' && !session.startSurah)
+            )) {
+              shouldMigrateIbadah = true;
+            }
+            const validSessions = sessions.filter(session => validObject(session));
+            if (!validSessions.length) {
+              if (stored !== undefined) shouldMigrateIbadah = true;
+              delete this.state.ibadah[kind][date];
+              return;
+            }
+            this.state.ibadah[kind][date] = validSessions
+              .map(session => this.normalizeIbadahSession(kind, session));
           });
         });
       }
@@ -567,180 +582,400 @@ const PersonalTrackerModule = {
   },
 
   bindIbadahProgress() {
-    ['reading', 'murojaah'].forEach(kind => {
-      const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
-      const dateInput = document.getElementById(`${prefix}Date`);
-      const surahInput = document.getElementById(`${prefix}Surah`);
-      const ayatInput = document.getElementById(`${prefix}Ayat`);
-      const pageInput = document.getElementById(`${prefix}Page`);
-      dateInput.value = getTodayISO();
-      dateInput.addEventListener('change', () => this.fillIbadahForm(kind));
-      surahInput.addEventListener('input', () => this.syncIbadahSurah(kind, true));
-      ayatInput.addEventListener('input', () => this.updateIbadahPosition(kind));
-      pageInput.addEventListener('input', () => {
-        pageInput.dataset.userEditedPage = pageInput.value ? 'true' : 'false';
-        if (!pageInput.value) this.updateIbadahPosition(kind);
+    ['reading', 'murojaah'].forEach(kind => this.bindIbadahKind(kind));
+  },
+
+  bindIbadahKind(kind) {
+    const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
+    const dateInput = document.getElementById(`${prefix}Date`);
+    dateInput.value = getTodayISO();
+    dateInput.addEventListener('change', () => this.fillIbadahForm(kind));
+
+    if (kind === 'reading') {
+      const surah = this.getIbadahEndpoint(kind);
+      surah.surahInput.addEventListener('input', () => this.syncIbadahSurah(kind, true));
+      surah.ayahInput.addEventListener('input', () => this.updateIbadahPosition(kind));
+      surah.pageInput.addEventListener('input', () => {
+        surah.pageInput.dataset.userEditedPage = surah.pageInput.value ? 'true' : 'false';
+        if (!surah.pageInput.value) this.updateIbadahPosition(kind);
       });
-      const form = document.getElementById(kind === 'reading' ? 'formIbadahReading' : 'formIbadahMurojaah');
-      form.addEventListener('submit', event => {
+    } else {
+      ['start', 'end'].forEach(point => {
+        const endpoint = this.getIbadahEndpoint(kind, point);
+        endpoint.surahInput.addEventListener('input', () => this.syncIbadahSurah(kind, true, point));
+        endpoint.ayahInput.addEventListener('input', () => this.updateIbadahPosition(kind, point));
+      });
+      const endPage = this.getIbadahEndpoint(kind, 'end').pageInput;
+      endPage.addEventListener('input', () => {
+        endPage.dataset.userEditedPage = endPage.value ? 'true' : 'false';
+        if (!endPage.value) this.updateIbadahPosition(kind, 'end');
+      });
+    }
+
+    document.getElementById(kind === 'reading' ? 'formIbadahReading' : 'formIbadahMurojaah')
+      .addEventListener('submit', event => {
         event.preventDefault();
-        const date = dateInput.value;
-        const enteredSurah = surahInput.value.trim();
-        const surah = QuranModule.findSurah(enteredSurah);
-        const entry = {
-          surah: surah ? `${surah.id}. ${surah.transliteration}` : enteredSurah,
-          surahId: surah ? surah.id : '',
-          ayat: ayatInput.value,
-          page: pageInput.value,
-          pageAuto: pageInput.dataset.userEditedPage !== 'true',
-          juz: document.getElementById(`${prefix}Juz`).value,
-          note: document.getElementById(`${prefix}Note`).value.trim()
-        };
-        if (!this.isValidISODate(date)) {
-          showToast('Pilih tanggal yang valid untuk progres bacaan.');
-          return;
-        }
-        if (enteredSurah && !surah) {
-          showToast('Pilih surat dari daftar saran nomor/nama surat.');
-          surahInput.focus();
-          return;
-        }
-        if (entry.ayat && !surah) {
-          showToast('Pilih surat terlebih dahulu untuk memvalidasi nomor ayat.');
-          surahInput.focus();
-          return;
-        }
-        if (!entry.surah && !entry.ayat && !entry.page && !entry.juz && !entry.note) {
-          showToast('Isi setidaknya satu posisi atau catatan bacaan.');
-          return;
-        }
-        const ranges = [['page', 1, 604], ['juz', 1, 30]];
-        for (const [field, min, max] of ranges) {
-          if (entry[field] !== '' && (!Number.isInteger(Number(entry[field])) || Number(entry[field]) < min || Number(entry[field]) > max)) {
-            showToast(`${field} harus berupa angka ${min}–${max}.`);
-            return;
-          }
-          if (entry[field] !== '') entry[field] = Number(entry[field]);
-        }
-        if (entry.ayat !== '') {
-          const maxAyat = surah ? surah.total_verses : 0;
-          if (!Number.isInteger(Number(entry.ayat)) || Number(entry.ayat) < 1 || Number(entry.ayat) > maxAyat) {
-            showToast(`Nomor ayat harus berada pada rentang 1–${maxAyat || 'jumlah ayat surat'}.`);
-            ayatInput.focus();
-            return;
-          }
-          entry.ayat = Number(entry.ayat);
-        }
-        this.state.ibadah[kind][date] = entry;
-        if (!this.save()) return;
-        this.renderIbadahHistory();
-        showToast('Catatan ibadah disimpan di perangkat ini.');
+        if (kind === 'reading') this.saveReadingSession();
+        else this.saveMurojaahSession();
       });
-      this.fillIbadahForm(kind);
-    });
+    this.fillIbadahForm(kind);
+  },
+
+  getIbadahEndpoint(kind, point) {
+    const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
+    const suffix = kind === 'reading' ? '' : (point === 'start' ? 'Start' : 'End');
+    return {
+      surahInput: document.getElementById(`${prefix}${suffix}Surah`),
+      ayahInput: document.getElementById(`${prefix}${suffix}Ayat`),
+      meta: document.getElementById(`${prefix}${suffix}SurahMeta`),
+      pageInput: point === 'start' ? null : document.getElementById(`${prefix}Page`),
+      juzInput: point === 'start' ? null : document.getElementById(`${prefix}Juz`)
+    };
+  },
+
+  createIbadahSessionId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  },
+
+  normalizeIbadahSession(kind, session) {
+    const savedAt = typeof session.savedAt === 'string' ? session.savedAt : '';
+    const common = {
+      id: typeof session.id === 'string' && session.id ? session.id : this.createIbadahSessionId(),
+      page: session.page === '' || session.page == null ? '' : Number(session.page),
+      pageAuto: session.pageAuto === true,
+      juz: session.juz === '' || session.juz == null ? '' : Number(session.juz),
+      note: typeof session.note === 'string' ? session.note.slice(0, 500) : '',
+      savedAt
+    };
+    if (kind === 'reading') {
+      return {
+        ...common,
+        surah: typeof session.surah === 'string' ? session.surah.slice(0, 100) : '',
+        surahId: Number(session.surahId) || '',
+        ayat: session.ayat === '' || session.ayat == null ? '' : Number(session.ayat)
+      };
+    }
+    const legacySurah = typeof session.surah === 'string' ? session.surah : '';
+    const legacySurahId = Number(session.surahId) || '';
+    const legacyAyat = session.ayat === '' || session.ayat == null ? '' : Number(session.ayat);
+    return {
+      ...common,
+      startSurah: String(session.startSurah || session.fromSurah || legacySurah).slice(0, 100),
+      startSurahId: Number(session.startSurahId || session.fromSurahId || legacySurahId) || '',
+      startAyat: session.startAyat == null || session.startAyat === ''
+        ? (session.fromAyat == null || session.fromAyat === '' ? legacyAyat : Number(session.fromAyat))
+        : Number(session.startAyat),
+      endSurah: String(session.endSurah || session.toSurah || legacySurah).slice(0, 100),
+      endSurahId: Number(session.endSurahId || session.toSurahId || legacySurahId) || '',
+      endAyat: session.endAyat == null || session.endAyat === ''
+        ? (session.toAyat == null || session.toAyat === '' ? legacyAyat : Number(session.toAyat))
+        : Number(session.endAyat)
+    };
+  },
+
+  getIbadahSessions(kind, date) {
+    const sessions = this.state.ibadah[kind][date];
+    return Array.isArray(sessions) ? sessions : [];
+  },
+
+  appendIbadahSession(kind, date, session) {
+    const existing = this.getIbadahSessions(kind, date);
+    const next = [...existing, session];
+    this.state.ibadah[kind][date] = next;
+    if (!this.save()) {
+      if (existing.length) this.state.ibadah[kind][date] = existing;
+      else delete this.state.ibadah[kind][date];
+      return false;
+    }
+    this.renderIbadahHistory();
+    return true;
+  },
+
+  saveReadingSession() {
+    const date = document.getElementById('ibadahReadingDate').value;
+    const endpoint = this.getIbadahEndpoint('reading');
+    const surah = QuranModule.findSurah(endpoint.surahInput.value.trim());
+    const ayahText = endpoint.ayahInput.value;
+    const pageText = endpoint.pageInput.value;
+    const juzText = endpoint.juzInput.value;
+    const note = document.getElementById('ibadahReadingNote').value.trim().slice(0, 500);
+    if (!this.isValidISODate(date)) {
+      showToast('Pilih tanggal yang valid untuk sesi bacaan.');
+      return;
+    }
+    if (endpoint.surahInput.value.trim() && !surah) {
+      showToast('Pilih surat dari daftar saran nomor/nama surat.');
+      endpoint.surahInput.focus();
+      return;
+    }
+    if (ayahText && !surah) {
+      showToast('Pilih surat terlebih dahulu untuk memvalidasi nomor ayat.');
+      endpoint.surahInput.focus();
+      return;
+    }
+    if (!surah && !ayahText && !pageText && !juzText && !note) {
+      showToast('Isi setidaknya satu posisi atau catatan bacaan.');
+      return;
+    }
+    for (const [value, min, max, label] of [
+      [pageText, 1, 604, 'Halaman'],
+      [juzText, 1, 30, 'Juz']
+    ]) {
+      if (value && (!Number.isInteger(Number(value)) || Number(value) < min || Number(value) > max)) {
+        showToast(`${label} harus berupa angka ${min}–${max}.`);
+        return;
+      }
+    }
+    if (ayahText && (!Number.isInteger(Number(ayahText)) || Number(ayahText) < 1 || Number(ayahText) > surah.total_verses)) {
+      showToast(`Nomor ayat harus berada pada rentang 1–${surah.total_verses}.`);
+      endpoint.ayahInput.focus();
+      return;
+    }
+    const session = {
+      id: this.createIbadahSessionId(),
+      surah: surah ? `${surah.id}. ${surah.transliteration}` : '',
+      surahId: surah ? surah.id : '',
+      ayat: ayahText ? Number(ayahText) : '',
+      page: pageText ? Number(pageText) : '',
+      pageAuto: endpoint.pageInput.dataset.userEditedPage !== 'true',
+      juz: juzText ? Number(juzText) : '',
+      note,
+      savedAt: new Date().toISOString()
+    };
+    if (this.appendIbadahSession('reading', date, session)) {
+      showToast('Sesi membaca Al-Qur’an disimpan di perangkat ini.');
+    }
+  },
+
+  saveMurojaahSession() {
+    const date = document.getElementById('ibadahMurojaahDate').value;
+    const start = this.getIbadahEndpoint('murojaah', 'start');
+    const end = this.getIbadahEndpoint('murojaah', 'end');
+    const startSurah = QuranModule.findSurah(start.surahInput.value.trim());
+    const endSurah = QuranModule.findSurah(end.surahInput.value.trim());
+    const startAyah = Number(start.ayahInput.value);
+    const endAyah = Number(end.ayahInput.value);
+    if (!this.isValidISODate(date)) {
+      showToast('Pilih tanggal yang valid untuk sesi muroja’ah.');
+      return;
+    }
+    if (!startSurah || !endSurah) {
+      showToast('Pilih surat awal dan akhir dari daftar saran.');
+      (!startSurah ? start.surahInput : end.surahInput).focus();
+      return;
+    }
+    if (!Number.isInteger(startAyah) || startAyah < 1 || startAyah > startSurah.total_verses) {
+      showToast(`Ayat awal harus berada pada rentang 1–${startSurah.total_verses}.`);
+      start.ayahInput.focus();
+      return;
+    }
+    if (!Number.isInteger(endAyah) || endAyah < 1 || endAyah > endSurah.total_verses) {
+      showToast(`Ayat akhir harus berada pada rentang 1–${endSurah.total_verses}.`);
+      end.ayahInput.focus();
+      return;
+    }
+    if (endSurah.id < startSurah.id || (endSurah.id === startSurah.id && endAyah < startAyah)) {
+      showToast('Posisi akhir muroja’ah harus sama dengan atau setelah posisi awal.');
+      end.ayahInput.focus();
+      return;
+    }
+    const pageText = end.pageInput.value;
+    const juzText = end.juzInput.value;
+    if (pageText && (!Number.isInteger(Number(pageText)) || Number(pageText) < 1 || Number(pageText) > 604)) {
+      showToast('Halaman akhir harus berupa angka 1–604.');
+      end.pageInput.focus();
+      return;
+    }
+    if (juzText && (!Number.isInteger(Number(juzText)) || Number(juzText) < 1 || Number(juzText) > 30)) {
+      showToast('Juz akhir harus berupa angka 1–30.');
+      end.juzInput.focus();
+      return;
+    }
+    const session = {
+      id: this.createIbadahSessionId(),
+      startSurah: `${startSurah.id}. ${startSurah.transliteration}`,
+      startSurahId: startSurah.id,
+      startAyat: startAyah,
+      endSurah: `${endSurah.id}. ${endSurah.transliteration}`,
+      endSurahId: endSurah.id,
+      endAyat: endAyah,
+      page: pageText ? Number(pageText) : '',
+      pageAuto: end.pageInput.dataset.userEditedPage !== 'true',
+      juz: juzText ? Number(juzText) : '',
+      note: document.getElementById('ibadahMurojaahNote').value.trim().slice(0, 500),
+      savedAt: new Date().toISOString()
+    };
+    if (this.appendIbadahSession('murojaah', date, session)) {
+      showToast('Sesi muroja’ah disimpan di perangkat ini.');
+    }
   },
 
   fillIbadahForm(kind) {
     const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
     const date = document.getElementById(`${prefix}Date`).value || getTodayISO();
     const records = this.state.ibadah[kind];
-    const sourceDate = records[date] ? date : Object.keys(records).filter(key => key < date).sort().reverse()[0];
-    const entry = sourceDate ? records[sourceDate] : {};
-    const surah = QuranModule.findSurah(String(entry.surahId || entry.surah || ''));
-    document.getElementById(`${prefix}Surah`).value = surah
-      ? `${surah.id}. ${surah.transliteration}`
-      : (entry.surah || '');
-    document.getElementById(`${prefix}Ayat`).value = entry.ayat || '';
+    const sourceDate = this.getIbadahSessions(kind, date).length
+      ? date
+      : Object.keys(records).filter(key => key < date && this.getIbadahSessions(kind, key).length).sort().reverse()[0];
+    const sessions = sourceDate ? this.getIbadahSessions(kind, sourceDate) : [];
+    const entry = sessions.length ? sessions[sessions.length - 1] : {};
     const pageInput = document.getElementById(`${prefix}Page`);
     pageInput.value = entry.page || '';
     pageInput.dataset.userEditedPage = entry.page && entry.pageAuto !== true ? 'true' : 'false';
     document.getElementById(`${prefix}Juz`).value = entry.juz || '';
     document.getElementById(`${prefix}Note`).value = entry.note || '';
-    this.syncIbadahSurah(kind, false);
+    if (kind === 'reading') {
+      const endpoint = this.getIbadahEndpoint(kind);
+      const surah = QuranModule.findSurah(String(entry.surahId || entry.surah || ''));
+      endpoint.surahInput.value = surah ? `${surah.id}. ${surah.transliteration}` : (entry.surah || '');
+      endpoint.ayahInput.value = entry.ayat || '';
+      this.syncIbadahSurah(kind, false);
+      return;
+    }
+    const start = this.getIbadahEndpoint(kind, 'start');
+    const end = this.getIbadahEndpoint(kind, 'end');
+    const startSurah = QuranModule.findSurah(String(entry.startSurahId || entry.startSurah || ''));
+    const endSurah = QuranModule.findSurah(String(entry.endSurahId || entry.endSurah || ''));
+    start.surahInput.value = startSurah ? `${startSurah.id}. ${startSurah.transliteration}` : (entry.startSurah || '');
+    start.ayahInput.value = entry.startAyat || '';
+    end.surahInput.value = endSurah ? `${endSurah.id}. ${endSurah.transliteration}` : (entry.endSurah || '');
+    end.ayahInput.value = entry.endAyat || '';
+    this.syncIbadahSurah(kind, false, 'start');
+    this.syncIbadahSurah(kind, false, 'end');
   },
 
-  syncIbadahSurah(kind, userChanged) {
-    const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
-    const surahInput = document.getElementById(`${prefix}Surah`);
-    const ayatInput = document.getElementById(`${prefix}Ayat`);
-    const pageInput = document.getElementById(`${prefix}Page`);
-    const meta = document.getElementById(`${prefix}SurahMeta`);
-    const surah = QuranModule.findSurah(surahInput.value);
+  syncIbadahSurah(kind, userChanged, point) {
+    const endpoint = this.getIbadahEndpoint(kind, point);
+    const surah = QuranModule.findSurah(endpoint.surahInput.value);
     if (!surah) {
-      ayatInput.removeAttribute('max');
-      meta.textContent = surahInput.value
+      endpoint.ayahInput.removeAttribute('max');
+      endpoint.meta.textContent = endpoint.surahInput.value
         ? 'Pilih surat yang cocok dari saran daftar 114 surat.'
         : 'Pilih surat untuk melihat jumlah ayat.';
       return;
     }
 
-    ayatInput.max = String(surah.total_verses);
-    meta.textContent = `Maks. ${surah.total_verses} ayat`;
+    endpoint.ayahInput.max = String(surah.total_verses);
+    endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat`;
     if (userChanged) {
-      const currentAyat = Number(ayatInput.value);
-      if (!currentAyat || currentAyat > surah.total_verses || currentAyat < 1) ayatInput.value = '1';
-      pageInput.dataset.userEditedPage = 'false';
-      pageInput.value = '';
+      const currentAyat = Number(endpoint.ayahInput.value);
+      if (!currentAyat || currentAyat > surah.total_verses || currentAyat < 1) endpoint.ayahInput.value = '1';
+      if (endpoint.pageInput) {
+        endpoint.pageInput.dataset.userEditedPage = 'false';
+        endpoint.pageInput.value = '';
+      }
     }
-    this.updateIbadahPosition(kind);
+    this.updateIbadahPosition(kind, point);
   },
 
-  async updateIbadahPosition(kind) {
-    const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
-    const surahInput = document.getElementById(`${prefix}Surah`);
-    const ayatInput = document.getElementById(`${prefix}Ayat`);
-    const pageInput = document.getElementById(`${prefix}Page`);
-    const juzInput = document.getElementById(`${prefix}Juz`);
-    const meta = document.getElementById(`${prefix}SurahMeta`);
-    const surah = QuranModule.findSurah(surahInput.value);
-    const ayah = Number(ayatInput.value);
+  async updateIbadahPosition(kind, point) {
+    const endpoint = this.getIbadahEndpoint(kind, point);
+    const surah = QuranModule.findSurah(endpoint.surahInput.value);
+    const ayah = Number(endpoint.ayahInput.value);
     if (!surah || !Number.isInteger(ayah) || ayah < 1 || ayah > surah.total_verses) return;
 
+    if (!endpoint.pageInput || !endpoint.juzInput) {
+      endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat`;
+      return;
+    }
     const fallbackJuz = QuranModule.estimateJuz(surah.id, ayah);
     const fallbackPage = QuranModule.estimatePage(surah.id, ayah);
-    juzInput.value = String(fallbackJuz);
-    if (pageInput.dataset.userEditedPage !== 'true') pageInput.value = String(fallbackPage);
-    meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${fallbackJuz} · Hal. ~${fallbackPage}`;
+    endpoint.juzInput.value = String(fallbackJuz);
+    if (endpoint.pageInput.dataset.userEditedPage !== 'true') endpoint.pageInput.value = String(fallbackPage);
+    endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${fallbackJuz} · Hal. ~${fallbackPage}`;
 
     const metadata = await QuranModule.getVerseMetadata(surah.id);
-    if (surahInput.value !== `${surah.id}. ${surah.transliteration}` && QuranModule.findSurah(surahInput.value)?.id !== surah.id) return;
-    if (Number(ayatInput.value) !== ayah || !metadata || !metadata[ayah - 1]) return;
+    if (QuranModule.findSurah(endpoint.surahInput.value)?.id !== surah.id) return;
+    if (Number(endpoint.ayahInput.value) !== ayah || !metadata || !metadata[ayah - 1]) return;
     const position = metadata[ayah - 1];
-    if (Number.isInteger(position.juz) && position.juz >= 1 && position.juz <= 30) juzInput.value = String(position.juz);
-    if (pageInput.dataset.userEditedPage !== 'true' && Number.isInteger(position.page) && position.page >= 1 && position.page <= 604) {
-      pageInput.value = String(position.page);
+    if (Number.isInteger(position.juz) && position.juz >= 1 && position.juz <= 30) endpoint.juzInput.value = String(position.juz);
+    if (endpoint.pageInput.dataset.userEditedPage !== 'true' && Number.isInteger(position.page) && position.page >= 1 && position.page <= 604) {
+      endpoint.pageInput.value = String(position.page);
     }
-    meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${juzInput.value} · Hal. ${pageInput.value}`;
+    endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${endpoint.juzInput.value} · Hal. ${endpoint.pageInput.value}`;
+  },
+
+  deleteIbadahSession(kind, date, id) {
+    if (!confirm('Hapus sesi ini? Sesi lain pada tanggal yang sama tidak akan terpengaruh.')) return;
+    const existing = this.getIbadahSessions(kind, date);
+    const next = existing.filter(session => session.id !== id);
+    if (next.length === existing.length) return;
+    if (next.length) this.state.ibadah[kind][date] = next;
+    else delete this.state.ibadah[kind][date];
+    if (!this.save()) {
+      this.state.ibadah[kind][date] = existing;
+      return;
+    }
+    this.renderIbadahHistory();
   },
 
   renderIbadahHistory() {
     const container = document.getElementById('ibadahProgressHistory');
-    const entries = [];
-    ['reading', 'murojaah'].forEach(kind => {
-      Object.keys(this.state.ibadah[kind]).forEach(date => {
-        entries.push({ kind, date, data: this.state.ibadah[kind][date] });
-      });
-    });
-    entries.sort((a, b) => b.date.localeCompare(a.date));
+    const dates = Array.from(new Set([
+      ...Object.keys(this.state.ibadah.reading),
+      ...Object.keys(this.state.ibadah.murojaah)
+    ])).sort((a, b) => b.localeCompare(a));
     container.innerHTML = '';
-    if (!entries.length) {
+    if (!dates.length) {
       container.innerHTML = '<p class="empty-state">Riwayat akan muncul setelah progres bacaan disimpan.</p>';
       return;
     }
-    entries.slice(0, 30).forEach(entry => {
+    dates.slice(0, 30).forEach(date => {
+      const reading = this.getIbadahSessions('reading', date);
+      const murojaah = this.getIbadahSessions('murojaah', date);
       const card = document.createElement('div');
-      card.className = 'recap-day-card';
+      card.className = 'recap-day-card ibadah-day-card';
       const title = document.createElement('strong');
-      title.textContent = `${formatDateLongID(entry.date)} · ${entry.kind === 'reading' ? "Ibadah: Membaca Al-Qur'an" : "Ibadah: Muroja'ah"}`;
-      const details = [];
-      if (entry.data.surah) details.push(entry.data.surah);
-      if (entry.data.ayat) details.push(`ayat ${entry.data.ayat}`);
-      if (entry.data.page) details.push(`hal. ${entry.data.page}`);
-      if (entry.data.juz) details.push(`juz ${entry.data.juz}`);
-      const text = document.createElement('p');
-      text.className = 'recap-item';
-      text.textContent = [details.join(' · '), entry.data.note].filter(Boolean).join(' — ');
-      card.append(title, text);
+      title.textContent = formatDateLongID(date);
+      card.appendChild(title);
+      [
+        { kind: 'reading', title: "Membaca Al-Qur'an", sessions: reading },
+        { kind: 'murojaah', title: "Muroja'ah", sessions: murojaah }
+      ].forEach(group => {
+        if (!group.sessions.length) return;
+        const section = document.createElement('section');
+        section.className = 'ibadah-session-group';
+        const heading = document.createElement('h3');
+        heading.textContent = group.title;
+        section.appendChild(heading);
+        const list = document.createElement('div');
+        list.className = 'ibadah-session-list';
+        group.sessions.forEach((session, index) => {
+          const row = document.createElement('div');
+          row.className = 'ibadah-session-row';
+          const content = document.createElement('div');
+          const label = document.createElement('strong');
+          label.className = 'ibadah-session-label';
+          label.textContent = `Sesi ${index + 1}`;
+          const text = document.createElement('p');
+          text.className = 'recap-item';
+          const details = group.kind === 'reading'
+            ? [
+                session.surah,
+                session.ayat ? `ayat ${session.ayat}` : '',
+                session.page ? `hal. ${session.page}` : '',
+                session.juz ? `juz ${session.juz}` : ''
+              ]
+            : [
+                `Awal: ${session.startSurah || '—'} ayat ${session.startAyat || '—'}`,
+                `Akhir: ${session.endSurah || '—'} ayat ${session.endAyat || '—'}`,
+                session.page ? `hal. ${session.page}` : '',
+                session.juz ? `juz ${session.juz}` : ''
+              ];
+          text.textContent = [details.filter(Boolean).join(' · '), session.note].filter(Boolean).join(' — ');
+          content.append(label, text);
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'ibadah-session-remove';
+          remove.textContent = 'Hapus';
+          remove.setAttribute('aria-label', `Hapus sesi ${group.title} ${index + 1} tanggal ${formatDateLongID(date)}`);
+          remove.addEventListener('click', () => this.deleteIbadahSession(group.kind, date, session.id));
+          row.append(content, remove);
+          list.appendChild(row);
+        });
+        section.appendChild(list);
+        card.appendChild(section);
+      });
       container.appendChild(card);
     });
   },

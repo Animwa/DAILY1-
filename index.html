@@ -128,22 +128,31 @@
             <button type="submit" class="btn-primary">Simpan progres bacaan</button>
           </form>
           <form id="formIbadahMurojaah" class="card">
-            <h2 class="section-title">Muroja'ah</h2>
+            <h2 class="section-title">Catat sesi Muroja'ah</h2>
             <label class="field-label" for="ibadahMurojaahDate">Tanggal catatan</label>
             <input id="ibadahMurojaahDate" class="input" type="date" required />
-            <input id="ibadahMurojaahSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
-            <small class="card-sub" id="ibadahMurojaahSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
+            <h3 class="field-label">Awal muroja'ah</h3>
             <div class="form-row">
-              <input id="ibadahMurojaahAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
-              <input id="ibadahMurojaahPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
-              <input id="ibadahMurojaahJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
+              <input id="ibadahMurojaahStartSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Surat awal" autocomplete="off" required />
+              <input id="ibadahMurojaahStartAyat" class="input" type="number" min="1" placeholder="Ayat awal" required />
+            </div>
+            <small class="card-sub" id="ibadahMurojaahStartSurahMeta">Pilih surat awal untuk batas ayat.</small>
+            <h3 class="field-label">Akhir muroja'ah</h3>
+            <div class="form-row">
+              <input id="ibadahMurojaahEndSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Surat akhir" autocomplete="off" required />
+              <input id="ibadahMurojaahEndAyat" class="input" type="number" min="1" placeholder="Ayat akhir" required />
+            </div>
+            <small class="card-sub" id="ibadahMurojaahEndSurahMeta">Pilih surat akhir untuk batas ayat.</small>
+            <div class="form-row">
+              <input id="ibadahMurojaahPage" class="input" type="number" min="1" max="604" placeholder="Halaman akhir" />
+              <input id="ibadahMurojaahJuz" class="input" type="number" min="1" max="30" placeholder="Juz akhir" />
             </div>
             <textarea id="ibadahMurojaahNote" class="input" rows="2" maxlength="500" placeholder="Catatan muroja'ah terakhir"></textarea>
-            <button type="submit" class="btn-primary">Simpan progres muroja'ah</button>
+            <button type="submit" class="btn-primary">Simpan sesi muroja'ah</button>
           </form>
           <datalist id="quranSurahOptions"></datalist>
           <div class="card">
-            <h2 class="section-title">Riwayat ibadah & progres Al-Qur'an</h2>
+            <h2 class="section-title">Riwayat progres & sesi harian</h2>
             <div id="ibadahProgressHistory" class="stack"></div>
           </div>
         </div>
