@@ -229,11 +229,17 @@ const TrackerKeuanganModule = {
       btn.className = 'cal-cell';
       if (iso === this.selectedDate) btn.classList.add('selected');
       if (notes.some(n => normalizeDateISO(n.tanggal) === iso)) btn.classList.add('has-note');
+      const cycleMarker = PersonalTrackerModule.getCycleMarker(iso);
+      if (cycleMarker) {
+        btn.classList.add(cycleMarker === 'period' ? 'cycle-period' : 'cycle-estimate');
+        btn.title = cycleMarker === 'period' ? 'Haid tercatat' : 'Estimasi periode';
+      }
       btn.textContent = day;
       btn.addEventListener('click', () => {
         this.selectedDate = iso;
         document.getElementById('selectedDateLabel').textContent = formatDateLongID(iso);
         this.renderCalendar();
+        PersonalTrackerModule.renderCycleDate(iso);
       });
       grid.appendChild(btn);
     }
@@ -241,6 +247,7 @@ const TrackerKeuanganModule = {
     const listEl = document.getElementById('calendarNotesList');
     const filtered = notes.filter(n => normalizeDateISO(n.tanggal) === this.selectedDate);
     listEl.innerHTML = '';
+    PersonalTrackerModule.renderCycleDate(this.selectedDate);
     if (!filtered.length) {
       listEl.innerHTML = '<p class="empty-state">Tidak ada agenda pada tanggal ini.</p>';
       return;

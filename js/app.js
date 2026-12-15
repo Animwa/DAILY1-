@@ -168,8 +168,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   SheetsAPI.loadCache();
   DoaCustomModule.init();
   TrackerKeuanganModule.init();
+  PersonalTrackerModule.init();
   DoaCustomModule.render();
   TrackerKeuanganModule.renderAll();
+  PersonalTrackerModule.renderAll();
 
   QuranModule.init();
   KiblatCuacaModule.init();
@@ -187,6 +189,7 @@ async function fullSync() {
   if (ok) {
     DoaCustomModule.render();
     TrackerKeuanganModule.renderAll();
+    PersonalTrackerModule.renderAll();
   }
   window.updateAdminUiState?.();
 }

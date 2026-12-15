@@ -12,7 +12,8 @@ const APP_CONFIG = {
     API_URL: 'mydaily_gas_url',
     BUDGET_LIMIT: 'mydaily_budget_limit',
     CACHE_DATA: 'mydaily_sheets_cache',
-    SESSION_PIN: 'mydaily_session_pin'
+    SESSION_PIN: 'mydaily_session_pin',
+    PERSONAL_TRACKER: 'mydaily_personal_tracker_v1'
   }
 };
 

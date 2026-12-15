@@ -93,6 +93,7 @@
       <section id="tab-ibadah" class="tab-panel">
         <div class="sub-nav" role="tablist">
           <button type="button" class="sub-tab active" data-sub="ibadah-quran">Al-Qur'an</button>
+          <button type="button" class="sub-tab" data-sub="ibadah-dzikir">Dzikir</button>
           <button type="button" class="sub-tab" data-sub="ibadah-doa">Doa Saya</button>
           <button type="button" class="sub-tab" data-sub="ibadah-kiblat">Kiblat & Sholat</button>
         </div>
@@ -106,6 +107,51 @@
             </div>
           </div>
           <div id="quranContainer" class="stack"></div>
+        </div>
+
+        <div id="ibadah-dzikir" class="sub-panel">
+          <article class="card center-box dhikr-card">
+            <label class="field-label" for="dhikrSelect">Dzikir</label>
+            <select id="dhikrSelect" class="input" aria-label="Pilih dzikir">
+              <option value="subhanallah">Subhanallah</option>
+              <option value="alhamdulillah">Alhamdulillah</option>
+              <option value="allahu-akbar">Allahu Akbar</option>
+              <option value="astaghfirullah">Astaghfirullah</option>
+              <option value="tahlil">Laa ilaaha illallah</option>
+              <option value="custom">Dzikir kustom</option>
+            </select>
+            <div id="dhikrCustomFields" class="stack hidden">
+              <input id="dhikrCustomLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / nama dzikir" />
+              <input id="dhikrCustomArabic" class="input arabic-input" dir="rtl" type="text" maxlength="160" placeholder="Teks Arab (opsional)" />
+              <input id="dhikrCustomMeaning" class="input" type="text" maxlength="180" placeholder="Arti ringkas (opsional)" />
+            </div>
+            <p class="arabic-text" id="dhikrArabic" dir="rtl"></p>
+            <h2 class="section-title dhikr-latin" id="dhikrLatin"></h2>
+            <p class="card-sub" id="dhikrMeaning"></p>
+            <label class="field-label" for="dhikrTargetSelect">Target hitungan</label>
+            <div class="form-row">
+              <select id="dhikrTargetSelect" class="input">
+                <option value="33">33</option>
+                <option value="66">66</option>
+                <option value="99">99</option>
+                <option value="100">100</option>
+                <option value="custom">Custom</option>
+              </select>
+              <input id="dhikrCustomTarget" class="input hidden" type="number" min="1" max="100000" inputmode="numeric" placeholder="Target" aria-label="Target hitungan custom" />
+            </div>
+            <div class="dhikr-count" id="dhikrCount" aria-live="polite">0</div>
+            <div class="progress-track"><div class="progress-fill" id="dhikrProgress"></div></div>
+            <p class="card-sub" id="dhikrProgressLabel">0 dari 33</p>
+            <div class="form-row dhikr-actions">
+              <button type="button" class="btn-primary dhikr-add" id="btnDhikrAdd">+1</button>
+              <button type="button" class="btn-secondary" id="btnDhikrReset">Ulang hitungan</button>
+            </div>
+            <label class="toggle-row"><input type="checkbox" id="dhikrHaptic" /> Getar saat menghitung (jika didukung)</label>
+          </article>
+          <article class="card">
+            <h2 class="section-title">Riwayat dzikir harian</h2>
+            <div id="dhikrHistory" class="stack"></div>
+          </article>
         </div>
 
         <!-- Sub: Doa-Doa Input Sendiri -->
@@ -178,6 +224,8 @@
         <div class="sub-nav">
           <button type="button" class="sub-tab active" data-sub="tr-kalender">Kalender</button>
           <button type="button" class="sub-tab" data-sub="tr-habit">Habit</button>
+          <button type="button" class="sub-tab" data-sub="tr-bacaan">Bacaan</button>
+          <button type="button" class="sub-tab" data-sub="tr-sehat">Hidup Sehat</button>
           <button type="button" class="sub-tab" data-sub="tr-target">Target</button>
         </div>
 
@@ -190,7 +238,48 @@
               <button type="button" class="icon-btn" id="calNextMonth">›</button>
             </div>
             <div class="calendar-grid" id="calendarGrid"></div>
+            <div class="cycle-legend">
+              <span><i class="cycle-dot period"></i>Haid tercatat</span>
+              <span><i class="cycle-dot estimate"></i>Estimasi periode</span>
+            </div>
           </div>
+          <article class="card cycle-card">
+            <div class="card-header">
+              <h2 class="section-title">Pemantauan siklus</h2>
+              <label class="toggle-row compact"><input type="checkbox" id="cyclePrivacyToggle" /> Sembunyikan detail</label>
+            </div>
+            <p class="card-sub">Data siklus hanya disimpan di perangkat ini dan tidak disinkronkan ke Sheets.</p>
+            <div id="cyclePrivateDetails">
+              <p class="badge" id="cyclePhaseLabel">Belum ada data siklus</p>
+              <form id="formCycleSettings" class="stack">
+                <label class="field-label" for="cycleStartDate">Hari pertama haid terakhir</label>
+                <input type="date" id="cycleStartDate" class="input" />
+                <div class="form-row">
+                  <label class="field-label" for="cycleLength">Panjang siklus (15–60 hari)</label>
+                  <input type="number" id="cycleLength" class="input" min="15" max="60" value="28" required />
+                </div>
+                <div class="form-row">
+                  <label class="field-label" for="periodLength">Lama haid (1–10 hari)</label>
+                  <input type="number" id="periodLength" class="input" min="1" max="10" value="5" required />
+                </div>
+                <button type="submit" class="btn-secondary">Simpan pengaturan siklus</button>
+              </form>
+              <form id="formCycleDay" class="stack cycle-day-form">
+                <h3 class="section-title">Catatan tanggal terpilih</h3>
+                <label class="field-label" for="cycleStatus">Status</label>
+                <select id="cycleStatus" class="input">
+                  <option value="">Tidak ada catatan</option>
+                  <option value="period">Hari haid</option>
+                  <option value="spotting">Flek</option>
+                  <option value="symptoms">Catat gejala saja</option>
+                </select>
+                <textarea id="cycleSymptoms" class="input" rows="2" maxlength="500" placeholder="Gejala / catatan (opsional)"></textarea>
+                <button type="submit" class="btn-primary">Simpan catatan siklus</button>
+              </form>
+              <p class="card-sub" id="cycleSelectedSummary"></p>
+              <p class="cycle-disclaimer">Estimasi kalender hanya perkiraan dan bukan alat diagnosis atau kontrasepsi.</p>
+            </div>
+          </article>
           <form id="formKalender" class="card">
             <span class="card-label">Agenda Tanggal: <strong id="selectedDateLabel"></strong></span>
             <input type="text" id="calJudul" class="input" placeholder="Judul agenda / kegiatan hari ini" required />
@@ -198,6 +287,81 @@
             <button type="submit" class="btn-primary">Simpan Agenda Tanggal</button>
           </form>
           <div id="calendarNotesList" class="stack"></div>
+        </div>
+
+        <div id="tr-bacaan" class="sub-panel">
+          <p class="card-sub">Catatan disimpan lokal per tanggal. Form baru mengisi posisi terakhir agar mudah melanjutkan.</p>
+          <form id="formQuranProgress" class="card">
+            <h2 class="section-title">Membaca Al-Qur'an</h2>
+            <label class="field-label" for="quranProgressDate">Tanggal catatan</label>
+            <input id="quranProgressDate" class="input" type="date" required />
+            <input id="quranProgressSurah" class="input" type="text" maxlength="100" placeholder="Nama surat" />
+            <div class="form-row">
+              <input id="quranProgressAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
+              <input id="quranProgressPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
+              <input id="quranProgressJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
+            </div>
+            <textarea id="quranProgressNote" class="input" rows="2" maxlength="500" placeholder="Catatan bacaan (opsional)"></textarea>
+            <button type="submit" class="btn-primary">Simpan progres bacaan</button>
+          </form>
+          <form id="formMurojaahProgress" class="card">
+            <h2 class="section-title">Muroja'ah</h2>
+            <label class="field-label" for="murojaahProgressDate">Tanggal catatan</label>
+            <input id="murojaahProgressDate" class="input" type="date" required />
+            <input id="murojaahProgressSurah" class="input" type="text" maxlength="100" placeholder="Nama surat / bagian yang diulang" />
+            <div class="form-row">
+              <input id="murojaahProgressAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
+              <input id="murojaahProgressPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
+              <input id="murojaahProgressJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
+            </div>
+            <textarea id="murojaahProgressNote" class="input" rows="2" maxlength="500" placeholder="Catatan muroja'ah terakhir"></textarea>
+            <button type="submit" class="btn-primary">Simpan progres muroja'ah</button>
+          </form>
+          <div class="card">
+            <h2 class="section-title">Riwayat progres bacaan</h2>
+            <div id="quranProgressHistory" class="stack"></div>
+          </div>
+        </div>
+
+        <div id="tr-sehat" class="sub-panel">
+          <form id="formWellness" class="card">
+            <h2 class="section-title">Pantauan olahraga & hidup sehat</h2>
+            <label class="field-label" for="wellnessDate">Tanggal</label>
+            <input id="wellnessDate" class="input" type="date" required />
+            <div class="form-row">
+              <label class="field-label" for="waterMl">Air minum (ml)</label>
+              <input id="waterMl" class="input" type="number" min="0" max="20000" step="50" inputmode="numeric" value="0" />
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="waterTarget">Target harian (ml)</label>
+              <input id="waterTarget" class="input" type="number" min="250" max="10000" step="250" inputmode="numeric" value="2000" />
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="waterProgress"></div></div>
+            <p class="card-sub" id="waterProgressLabel">0 / 2000 ml</p>
+            <button type="button" class="btn-secondary sm" id="btnAddWater">+250 ml</button>
+            <hr class="section-divider" />
+            <label class="field-label" for="exerciseType">Olahraga (lari, jalan kaki, kalisthenics, dll.)</label>
+            <input id="exerciseType" class="input" type="text" maxlength="100" placeholder="Jenis olahraga" />
+            <div class="form-row">
+              <input id="exerciseDuration" class="input" type="number" min="0" max="1440" placeholder="Durasi (menit)" />
+              <input id="exerciseSets" class="input" type="number" min="0" max="1000" placeholder="Set" />
+              <input id="exerciseReps" class="input" type="number" min="0" max="10000" placeholder="Repetisi" />
+            </div>
+            <label class="toggle-row"><input id="exerciseDone" type="checkbox" /> Olahraga selesai hari ini</label>
+            <hr class="section-divider" />
+            <div class="form-row">
+              <label class="field-label" for="sleepHours">Tidur (jam)</label>
+              <input id="sleepHours" class="input" type="number" min="0" max="24" step="0.25" placeholder="Contoh: 7.5" />
+            </div>
+            <label class="toggle-row"><input id="stretchDone" type="checkbox" /> Peregangan dilakukan</label>
+            <input id="healthyHabitName" class="input" type="text" maxlength="80" placeholder="Kebiasaan sehat lain (opsional)" />
+            <label class="toggle-row"><input id="healthyHabitDone" type="checkbox" /> Kebiasaan sehat lain dilakukan</label>
+            <button type="submit" class="btn-primary">Simpan catatan harian</button>
+          </form>
+          <div class="card">
+            <h2 class="section-title">Riwayat hidup sehat</h2>
+            <div id="wellnessHistory" class="stack"></div>
+          </div>
         </div>
 
         <!-- Habit Tracker -->
@@ -375,6 +539,7 @@
   <script src="js/doa-custom.js"></script>
   <script src="js/kiblat-cuaca.js"></script>
   <script src="js/tracker-keuangan.js"></script>
+  <script src="js/personal-tracker.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
