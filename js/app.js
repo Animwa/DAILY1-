@@ -170,6 +170,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     await fullSync();
   });
 
+  document.getElementById('btnSyncDhikr').addEventListener('click', async () => {
+    if (!getApiUrl()) {
+      await window.promptApiUrlForSync();
+      return;
+    }
+    await fullSync();
+  });
+
   // Inisialisasi Modul
   SheetsAPI.loadCache();
   DoaCustomModule.init();
@@ -205,6 +213,7 @@ async function fullSync() {
   const ok = await SheetsAPI.syncAll();
   if (ok) {
     await PersonalTrackerModule.syncIbadahFromSheets();
+    await PersonalTrackerModule.syncDhikrLogsFromSheets();
     DoaCustomModule.render();
     TrackerKeuanganModule.renderAll();
     PersonalTrackerModule.renderAll();
@@ -214,6 +223,12 @@ async function fullSync() {
       hasApiUrl
         ? 'Spreadsheet tidak dapat dijangkau. Progres tetap tersimpan lokal dan akan dicoba lagi.'
         : 'Progres tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
+      hasApiUrl ? 'error' : 'local'
+    );
+    PersonalTrackerModule.setDhikrSyncStatus(
+      hasApiUrl
+        ? 'Spreadsheet tidak dapat dijangkau. Progres dzikir tetap lokal dan akan dicoba lagi.'
+        : 'Progres dzikir tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
       hasApiUrl ? 'error' : 'local'
     );
   }

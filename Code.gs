@@ -2,7 +2,7 @@
  * Backend Serverless untuk Personal Mobile Hub (MyDaily)
  * - doGet: Baca data tanpa PIN
  * - doPost:
- *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Doa/Kalender/Target/Keuangan/Catatan/Progres Ibadah dan toggle HabitLog
+ *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Doa/Kalender/Target/Keuangan/Catatan/Progres Ibadah, upsert DzikirLog, dan toggle HabitLog
  *   * DzikirCustom hanya dapat dikelola Admin dengan PIN
  *   * Pemantauan siklus dibaca dan diubah hanya setelah verifikasi PIN Admin
  *   * Aksi khusus viewer 'toggle_habit_log' pada sheet 'HabitLog' diizinkan tanpa PIN admin
@@ -19,6 +19,7 @@ const ALLOWED_SHEETS = {
   Keuangan: ['id', 'tanggal', 'jenis', 'kategori', 'nominal', 'keterangan'],
   Catatan: ['id', 'tipe', 'judul', 'isi', 'status', 'created_at'],
   DzikirCustom: ['id', 'nama', 'latin', 'arab', 'arti', 'created_at'],
+  DzikirLog: ['id', 'tanggal', 'dzikir_id', 'nama_dzikir', 'jumlah', 'target', 'updated_at'],
   JenisOlahraga: ['id', 'nama', 'created_at'],
   'Progres Ibadah': [
     'id', 'kind', 'date', 'surah', 'surah_id', 'ayat',
@@ -201,7 +202,7 @@ function readSheetData_(ss, sheetName) {
       headers.forEach((key, idx) => {
         let val = row[idx];
         if (val instanceof Date) {
-          val = key === 'saved_at'
+          val = key === 'saved_at' || (sheetName === 'DzikirLog' && key === 'updated_at')
             ? val.toISOString()
             : Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
         }
@@ -288,6 +289,10 @@ function doPost(e) {
 
     if (sheetName === 'Progres Ibadah' && action === 'create_ibadah_session') {
       return jsonResponse_(createIbadahSession_(sheet, payload || {}));
+    }
+
+    if (sheetName === 'DzikirLog' && action === 'upsert_dhikr_log') {
+      return jsonResponse_(upsertDhikrLog_(ss, sheet, payload || {}));
     }
 
     const publicCreate = action === 'create' &&
@@ -438,6 +443,68 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function upsertDhikrLog_(ss, sheet, payload) {
+  const id = String(payload.id || '').trim();
+  const date = normalizeDateStr_(payload.date || '');
+  const dhikrId = String(payload.dhikrId || '').trim();
+  const count = Number(payload.count);
+  const target = Number(payload.target);
+  if (!/^[A-Za-z0-9._:-]{1,120}$/.test(id)) {
+    return { ok: false, error: 'ID progres dzikir tidak valid.' };
+  }
+  if (!isValidCycleDate_(date)) {
+    return { ok: false, error: 'Tanggal progres dzikir tidak valid.' };
+  }
+  if (!['subhanallah', 'alhamdulillah', 'allahu-akbar', 'astaghfirullah', 'tahlil', 'custom']
+    .includes(dhikrId) && !/^shared-[\w-]{1,120}$/.test(dhikrId)) {
+    return { ok: false, error: 'Identitas dzikir tidak valid.' };
+  }
+  if (!Number.isInteger(count) || count < 0 || count > 1000000000 ||
+      !Number.isInteger(target) || target < 1 || target > 100000) {
+    return { ok: false, error: 'Jumlah atau target dzikir tidak valid.' };
+  }
+
+  const builtinNames = {
+    subhanallah: 'Tasbih',
+    alhamdulillah: 'Tahmid',
+    'allahu-akbar': 'Takbir',
+    astaghfirullah: 'Istighfar',
+    tahlil: 'Tahlil'
+  };
+  let name = String(payload.name || '').trim();
+  if (builtinNames[dhikrId]) {
+    name = builtinNames[dhikrId];
+  } else if (dhikrId.startsWith('shared-')) {
+    const sharedId = dhikrId.slice('shared-'.length);
+    const customEntry = readSheetData_(ss, 'DzikirCustom')
+      .find(entry => String(entry.id) === sharedId);
+    name = String(customEntry && customEntry.nama || name || 'Dzikir bersama').trim();
+  }
+  if (!name || name.length > 120) {
+    return { ok: false, error: 'Nama dzikir wajib diisi dan maksimal 120 karakter.' };
+  }
+
+  const data = {
+    id,
+    tanggal: date,
+    dzikir_id: dhikrId,
+    nama_dzikir: sanitizeCell_(name),
+    jumlah: count,
+    target,
+    updated_at: String(payload.updatedAt || new Date().toISOString()).slice(0, 40)
+  };
+  const headers = ALLOWED_SHEETS.DzikirLog;
+  const rowData = headers.map(header => sanitizeCell_(data[header]));
+  const rowIndex = findRowById_(sheet, id);
+  if (rowIndex === -1) sheet.appendRow(rowData);
+  else sheet.getRange(rowIndex, 1, 1, headers.length).setValues([rowData]);
+  const savedRecord = {};
+  headers.forEach((header, index) => {
+    savedRecord[header] = rowData[index];
+  });
+  return { ok: true, id, data: savedRecord, message: 'Progres dzikir tersimpan.' };
 }
 
 function createIbadahSession_(sheet, payload) {

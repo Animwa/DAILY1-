@@ -1,10 +1,11 @@
 const PersonalTrackerModule = {
   state: {
-    dhikr: { selected: 'subhanallah', custom: { latin: '', arabic: '', meaning: '' }, target: 33, haptic: false, days: {} },
+    dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', meaning: '' }, target: 33, haptic: false, days: {} },
     cycle: { startDate: '', cycleLength: 28, periodLength: 5, days: {}, private: false, settingsUpdatedAt: '', pendingDeletes: [] },
     ibadah: { reading: {}, murojaah: {} },
     wellness: { targetMl: 2000, days: {} }
   },
+  dhikrSyncTimers: {},
 
   init() {
     this.load();
@@ -40,13 +41,25 @@ const PersonalTrackerModule = {
         : (validObject(saved.bacaan) ? saved.bacaan : saved.quran);
       let shouldMigrateIbadah = !validObject(saved.ibadah) &&
         (validObject(saved.bacaan) || validObject(saved.quran));
+      let shouldMigrateDhikr = false;
       if (validObject(saved.dhikr)) {
         Object.assign(this.state.dhikr, saved.dhikr);
         if (!validObject(this.state.dhikr.days)) this.state.dhikr.days = {};
-        if (!validObject(this.state.dhikr.custom)) this.state.dhikr.custom = { latin: '', arabic: '', meaning: '' };
-        ['latin', 'arabic', 'meaning'].forEach(key => {
+        if (!validObject(this.state.dhikr.custom)) this.state.dhikr.custom = { name: '', latin: '', arabic: '', meaning: '' };
+        ['name', 'latin', 'arabic', 'meaning'].forEach(key => {
           this.state.dhikr.custom[key] = String(this.state.dhikr.custom[key] || '');
         });
+        const customName = this.state.dhikr.custom.name.trim().slice(0, 120);
+        if (/^[=+\-@\t\r]/.test(customName)) {
+          this.state.dhikr.custom.name = '';
+          shouldMigrateDhikr = true;
+        } else {
+          this.state.dhikr.custom.name = customName;
+        }
+        if (!validObject(saved.dhikr.custom) ||
+            !Object.prototype.hasOwnProperty.call(saved.dhikr.custom, 'name')) {
+          shouldMigrateDhikr = true;
+        }
         const selectedDhikr = String(this.state.dhikr.selected || '');
         if (!['subhanallah', 'alhamdulillah', 'allahu-akbar', 'astaghfirullah', 'tahlil', 'custom'].includes(selectedDhikr) &&
             !/^shared-[\w-]{1,120}$/.test(selectedDhikr)) {
@@ -70,6 +83,27 @@ const PersonalTrackerModule = {
             } else {
               entry.count = Number.isInteger(count) && count >= 0 ? count : 0;
               entry.target = Number.isInteger(entryTarget) && entryTarget >= 1 && entryTarget <= 100000 ? entryTarget : this.state.dhikr.target;
+              const identity = String(entry.dhikrId || id);
+              const info = this.getDhikrInfoById(identity);
+              const existingName = String(entry.name || '').trim();
+              if (!existingName || existingName === info.latin || /^[=+\-@\t\r]/.test(existingName)) {
+                entry.name = info.name;
+                shouldMigrateDhikr = true;
+              } else {
+                entry.name = existingName.slice(0, 120);
+              }
+              entry.dhikrId = identity;
+              if (!entry.recordId && String(id).startsWith('sheet-')) {
+                entry.recordId = String(id).slice('sheet-'.length);
+              }
+              if (!entry.recordId) {
+                entry.recordId = this.createDhikrRecordId();
+                shouldMigrateDhikr = true;
+              }
+              entry.updatedAt = typeof entry.updatedAt === 'string' ? entry.updatedAt : '';
+              entry.sheetSynced = entry.sheetSynced === true;
+              entry.shared = entry.shared === true;
+              entry.dirty = entry.dirty === true || (!entry.sheetSynced && entry.count > 0);
             }
           });
         });
@@ -182,7 +216,7 @@ const PersonalTrackerModule = {
           day.healthyHabitDone = Boolean(day.healthyHabitDone);
         });
       }
-      if (shouldMigrateIbadah) this.save();
+      if (shouldMigrateIbadah || shouldMigrateDhikr) this.save();
     } catch (error) {
       showToast(`Data tracker lokal tidak dapat dibaca: ${error.message}`);
     }
@@ -218,7 +252,7 @@ const PersonalTrackerModule = {
       const option = document.createElement('option');
       option.value = `shared-${String(entry.id)}`;
       option.dataset.sharedDhikr = 'true';
-      option.textContent = String(entry.nama || entry.latin || 'Dzikir bersama').slice(0, 120);
+      option.textContent = String(entry.nama || 'Dzikir bersama').slice(0, 120);
       select.appendChild(option);
     });
     const selectedExists = Array.from(select.options).some(option => option.value === this.state.dhikr.selected);
@@ -239,7 +273,7 @@ const PersonalTrackerModule = {
       const card = document.createElement('article');
       card.className = 'recap-day-card';
       const title = document.createElement('strong');
-      title.textContent = String(entry.nama || entry.latin || 'Dzikir');
+      title.textContent = String(entry.nama || 'Dzikir bersama');
       card.appendChild(title);
       if (entry.arab) {
         const arab = document.createElement('p');
@@ -328,7 +362,7 @@ const PersonalTrackerModule = {
 
   editCustomDhikr(entry) {
     document.getElementById('customDhikrId').value = String(entry.id);
-    document.getElementById('customDhikrName').value = String(entry.nama || entry.latin || '');
+    document.getElementById('customDhikrName').value = String(entry.nama || '');
     document.getElementById('customDhikrLatin').value = String(entry.latin || '');
     document.getElementById('customDhikrArabic').value = String(entry.arab || '');
     document.getElementById('customDhikrMeaning').value = String(entry.arti || '');
@@ -354,14 +388,15 @@ const PersonalTrackerModule = {
 
   getDhikrInfo() {
     const items = {
-      subhanallah: { latin: 'Subhanallah', arabic: 'سُبْحَانَ اللَّهِ', meaning: 'Mahasuci Allah.' },
-      alhamdulillah: { latin: 'Alhamdulillah', arabic: 'الْحَمْدُ لِلَّهِ', meaning: 'Segala puji bagi Allah.' },
-      'allahu-akbar': { latin: 'Allahu Akbar', arabic: 'اللَّهُ أَكْبَرُ', meaning: 'Allah Mahabesar.' },
-      astaghfirullah: { latin: 'Astaghfirullah', arabic: 'أَسْتَغْفِرُ اللَّهَ', meaning: 'Aku memohon ampun kepada Allah.' },
-      tahlil: { latin: 'Laa ilaaha illallah', arabic: 'لَا إِلَٰهَ إِلَّا اللَّهُ', meaning: 'Tiada sesembahan yang berhak disembah selain Allah.' }
+      subhanallah: { name: 'Tasbih', latin: 'Subhanallah', arabic: 'سُبْحَانَ اللَّهِ', meaning: 'Mahasuci Allah.' },
+      alhamdulillah: { name: 'Tahmid', latin: 'Alhamdulillah', arabic: 'الْحَمْدُ لِلَّهِ', meaning: 'Segala puji bagi Allah.' },
+      'allahu-akbar': { name: 'Takbir', latin: 'Allahu Akbar', arabic: 'اللَّهُ أَكْبَرُ', meaning: 'Allah Mahabesar.' },
+      astaghfirullah: { name: 'Istighfar', latin: 'Astaghfirullah', arabic: 'أَسْتَغْفِرُ اللَّهَ', meaning: 'Aku memohon ampun kepada Allah.' },
+      tahlil: { name: 'Tahlil', latin: 'Laa ilaaha illallah', arabic: 'لَا إِلَٰهَ إِلَّا اللَّهُ', meaning: 'Tiada sesembahan yang berhak disembah selain Allah.' }
     };
     if (this.state.dhikr.selected === 'custom') {
       return {
+        name: this.state.dhikr.custom.name.trim() || 'Dzikir kustom',
         latin: this.state.dhikr.custom.latin.trim() || 'Dzikir kustom',
         arabic: this.state.dhikr.custom.arabic.trim(),
         meaning: this.state.dhikr.custom.meaning.trim()
@@ -372,24 +407,222 @@ const PersonalTrackerModule = {
       const entry = (SheetsAPI.state.DzikirCustom || []).find(item => String(item.id) === id);
       if (entry) {
         return {
+          name: String(entry.nama || 'Dzikir bersama'),
           latin: String(entry.latin || entry.nama || 'Dzikir bersama'),
           arabic: String(entry.arab || ''),
           meaning: String(entry.arti || '')
         };
       }
-      return { latin: 'Dzikir bersama (tidak tersedia)', arabic: '', meaning: '' };
+      return { name: 'Dzikir bersama', latin: '', arabic: '', meaning: '' };
     }
     return items[this.state.dhikr.selected] || items.subhanallah;
+  },
+
+  createDhikrRecordId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   },
 
   getDhikrEntry(date = getTodayISO()) {
     const days = this.state.dhikr.days;
     if (!days[date]) days[date] = {};
     const id = this.state.dhikr.selected;
+    const info = this.getDhikrInfo();
     if (!days[date][id]) {
-      days[date][id] = { count: 0, target: this.state.dhikr.target };
+      days[date][id] = {
+        count: 0,
+        target: this.state.dhikr.target,
+        name: info.name,
+        dhikrId: id,
+        recordId: this.createDhikrRecordId(),
+        updatedAt: '',
+        sheetSynced: false,
+        dirty: false
+      };
     }
-    return days[date][id];
+    const entry = days[date][id];
+    if (!entry.name || entry.name === info.latin) entry.name = info.name;
+    entry.dhikrId = id;
+    if (!entry.recordId) entry.recordId = this.createDhikrRecordId();
+    entry.sheetSynced = entry.sheetSynced === true;
+    entry.dirty = entry.dirty === true;
+    return entry;
+  },
+
+  setDhikrSyncStatus(message, state) {
+    const status = document.getElementById('dhikrSyncStatus');
+    if (!status) return;
+    status.textContent = message;
+    status.dataset.state = state;
+  },
+
+  scheduleDhikrSync(entry) {
+    const recordId = entry.recordId;
+    if (!getApiUrl()) {
+      this.setDhikrSyncStatus(
+        'Progres dzikir tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
+        'local'
+      );
+      return;
+    }
+    if (SheetsAPI.hasDhikrLogSheet === false) {
+      this.setDhikrSyncStatus(
+        'Backend belum mendukung riwayat dzikir. Perbarui Code.gs dan deploy ulang Web App.',
+        'error'
+      );
+      return;
+    }
+
+    clearTimeout(this.dhikrSyncTimers[recordId]);
+    this.setDhikrSyncStatus('Perubahan counter disimpan lokal; menunggu sinkronisasi…', 'loading');
+    this.dhikrSyncTimers[recordId] = setTimeout(() => {
+      delete this.dhikrSyncTimers[recordId];
+      this.syncDhikrLogsFromSheets().catch(error => {
+        console.error('Sinkronisasi riwayat dzikir gagal:', error);
+        this.setDhikrSyncStatus(`Progres tersimpan lokal. Sinkronisasi gagal: ${error.message}`, 'error');
+      });
+    }, 450);
+  },
+
+  async syncDhikrLogsFromSheets() {
+    if (!getApiUrl()) {
+      this.setDhikrSyncStatus(
+        'Progres dzikir tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
+        'local'
+      );
+      return false;
+    }
+    if (SheetsAPI.hasDhikrLogSheet === false) {
+      this.setDhikrSyncStatus(
+        'Backend belum mendukung riwayat dzikir. Perbarui Code.gs dan deploy ulang Web App.',
+        'error'
+      );
+      return false;
+    }
+
+    this.setDhikrSyncStatus('Menggabungkan riwayat dzikir dan mengirim perubahan…', 'loading');
+    const localRecords = [];
+    Object.keys(this.state.dhikr.days).forEach(date => {
+      Object.keys(this.state.dhikr.days[date] || {}).forEach(key => {
+        const entry = this.state.dhikr.days[date][key];
+        if (entry && typeof entry === 'object') localRecords.push({ date, key, entry });
+      });
+    });
+    const localById = new Map(localRecords
+      .filter(record => record.entry.recordId)
+      .map(record => [String(record.entry.recordId), record]));
+    const mergedDays = {};
+    Object.keys(this.state.dhikr.days).forEach(date => {
+      mergedDays[date] = { ...(this.state.dhikr.days[date] || {}) };
+    });
+    const remoteIds = new Set();
+    const pending = [];
+    let invalidRows = 0;
+    const timestamp = value => {
+      const parsed = new Date(value || 0).getTime();
+      return Number.isNaN(parsed) ? 0 : parsed;
+    };
+
+    (Array.isArray(SheetsAPI.state.DzikirLog) ? SheetsAPI.state.DzikirLog : []).forEach(row => {
+      const date = normalizeDateISO(row && row.tanggal);
+      const recordId = String(row && row.id || '');
+      const dhikrId = String(row && row.dzikir_id || '');
+      const count = Number(row && row.jumlah);
+      const target = Number(row && row.target);
+      if (!recordId || !this.isValidISODate(date) || !dhikrId ||
+          !Number.isInteger(count) || count < 0 ||
+          !Number.isInteger(target) || target < 1 || target > 100000) {
+        invalidRows += 1;
+        return;
+      }
+
+      remoteIds.add(recordId);
+      const local = localById.get(recordId);
+      const remoteUpdatedAt = String(row.updated_at || '');
+      const localWins = Boolean(local && local.entry.dirty === true &&
+        timestamp(local.entry.updatedAt) >= timestamp(remoteUpdatedAt));
+      const info = this.getDhikrInfoById(dhikrId);
+      const name = ['subhanallah', 'alhamdulillah', 'allahu-akbar', 'astaghfirullah', 'tahlil'].includes(dhikrId)
+        ? info.name
+        : String(row.nama_dzikir || info.name || 'Dzikir').slice(0, 120);
+      const entry = localWins
+        ? { ...local.entry, sheetSynced: true, dirty: true }
+        : {
+            count,
+            target,
+            name,
+            dhikrId,
+            recordId,
+            updatedAt: remoteUpdatedAt,
+            sheetSynced: true,
+            dirty: false,
+            shared: !local
+          };
+      const dateEntries = mergedDays[date] || (mergedDays[date] = {});
+      if (local) {
+        if (local.date !== date) delete mergedDays[local.date][local.key];
+        dateEntries[local.key] = entry;
+      } else {
+        dateEntries[`sheet-${recordId}`] = entry;
+      }
+      if (localWins) pending.push({ date, dhikrId: local.entry.dhikrId || dhikrId, entry });
+    });
+
+    localRecords.forEach(({ date, key, entry }) => {
+      const recordId = String(entry.recordId || '');
+      if (remoteIds.has(recordId)) return;
+      if (entry.shared || entry.sheetSynced) {
+        if (mergedDays[date]) delete mergedDays[date][key];
+        return;
+      }
+      if (entry.dirty || Number(entry.count) > 0) {
+        entry.dhikrId = String(entry.dhikrId || key);
+        entry.name = String(entry.name || this.getDhikrInfoById(entry.dhikrId).name || 'Dzikir').slice(0, 120);
+        entry.recordId = recordId || this.createDhikrRecordId();
+        entry.updatedAt = entry.updatedAt || new Date().toISOString();
+        entry.dirty = true;
+        entry.sheetSynced = false;
+        if (!mergedDays[date]) mergedDays[date] = {};
+        mergedDays[date][key] = entry;
+        pending.push({ date, dhikrId: entry.dhikrId, entry });
+      }
+    });
+
+    this.state.dhikr.days = mergedDays;
+    if (!this.save()) {
+      this.setDhikrSyncStatus('Riwayat dzikir tetap tersedia di perangkat, tetapi cache lokal gagal disimpan.', 'error');
+      return false;
+    }
+    this.renderDhikrHistory();
+
+    let failed = false;
+    for (const item of pending) {
+      const result = await SheetsAPI.upsertDhikrLog(item.date, item.dhikrId, item.entry);
+      if (!result.ok) {
+        failed = true;
+        continue;
+      }
+      item.entry.sheetSynced = true;
+      item.entry.dirty = false;
+      if (result.data && result.data.nama_dzikir) item.entry.name = String(result.data.nama_dzikir);
+      if (result.data && result.data.updated_at) item.entry.updatedAt = String(result.data.updated_at);
+    }
+
+    if (!this.save()) {
+      this.setDhikrSyncStatus('Spreadsheet tersinkron, tetapi cache lokal gagal diperbarui.', 'error');
+      return false;
+    }
+    this.renderDhikrHistory();
+    const errors = [];
+    if (failed) errors.push('sebagian progres masih tersimpan lokal');
+    if (invalidRows) errors.push(`${invalidRows} baris spreadsheet tidak valid`);
+    const hasErrors = errors.length > 0;
+    this.setDhikrSyncStatus(
+      hasErrors
+        ? `${errors.join('; ')}. Periksa data lalu sinkronkan kembali.`
+        : 'Riwayat dzikir tersinkron dengan spreadsheet.',
+      hasErrors ? 'error' : 'synced'
+    );
+    return !hasErrors;
   },
 
   bindDhikr() {
@@ -397,6 +630,7 @@ const PersonalTrackerModule = {
     const customFields = document.getElementById('dhikrCustomFields');
     select.value = this.state.dhikr.selected;
     const customInputs = {
+      name: document.getElementById('dhikrCustomName'),
       latin: document.getElementById('dhikrCustomLatin'),
       arabic: document.getElementById('dhikrCustomArabic'),
       meaning: document.getElementById('dhikrCustomMeaning')
@@ -411,8 +645,24 @@ const PersonalTrackerModule = {
     });
     Object.keys(customInputs).forEach(key => {
       customInputs[key].addEventListener('input', () => {
+        const value = customInputs[key].value.trim();
+        if (key === 'name' && /^[=+\-@\t\r]/.test(value)) {
+          showToast('Nama dzikir tidak boleh diawali karakter formula.');
+          customInputs[key].value = this.state.dhikr.custom.name || '';
+          return;
+        }
         this.state.dhikr.custom[key] = customInputs[key].value;
+        if (key === 'name' && this.state.dhikr.selected === 'custom') {
+          const entry = this.getDhikrEntry();
+          entry.name = this.getDhikrInfo().name;
+          entry.updatedAt = new Date().toISOString();
+          if (entry.count > 0 || entry.sheetSynced) {
+            entry.dirty = true;
+            this.scheduleDhikrSync(entry);
+          }
+        }
         this.renderDhikrText();
+        if (key === 'name') this.renderDhikrHistory();
         this.save();
       });
     });
@@ -443,16 +693,24 @@ const PersonalTrackerModule = {
     document.getElementById('btnDhikrAdd').addEventListener('click', () => {
       const entry = this.getDhikrEntry();
       entry.count = Math.min(1000000000, Math.max(0, Number(entry.count) || 0) + 1);
+      entry.name = this.getDhikrInfo().name;
+      entry.updatedAt = new Date().toISOString();
+      entry.dirty = true;
       this.renderDhikr();
       this.save();
+      this.scheduleDhikrSync(entry);
       if (this.state.dhikr.haptic && 'vibrate' in navigator) navigator.vibrate(18);
       if (entry.count === entry.target) showToast('Target dzikir tercapai.');
     });
     document.getElementById('btnDhikrReset').addEventListener('click', () => {
       if (!window.confirm('Ulangi hitungan dzikir hari ini?')) return;
-      this.getDhikrEntry().count = 0;
+      const entry = this.getDhikrEntry();
+      entry.count = 0;
+      entry.updatedAt = new Date().toISOString();
+      entry.dirty = true;
       this.renderDhikr();
       this.save();
+      this.scheduleDhikrSync(entry);
     });
     customFields.classList.toggle('hidden', select.value !== 'custom');
     this.renderDhikr();
@@ -464,13 +722,18 @@ const PersonalTrackerModule = {
       return;
     }
     this.state.dhikr.target = target;
-    this.getDhikrEntry().target = target;
+    const entry = this.getDhikrEntry();
+    entry.target = target;
+    entry.updatedAt = new Date().toISOString();
+    entry.dirty = true;
     this.renderDhikr();
     this.save();
+    this.scheduleDhikrSync(entry);
   },
 
   renderDhikrText() {
     const info = this.getDhikrInfo();
+    document.getElementById('dhikrName').textContent = info.name;
     document.getElementById('dhikrArabic').textContent = info.arabic;
     document.getElementById('dhikrLatin').textContent = info.latin;
     document.getElementById('dhikrMeaning').textContent = info.meaning;
@@ -514,12 +777,12 @@ const PersonalTrackerModule = {
       title.textContent = formatDateLongID(date);
       row.appendChild(title);
       entries.forEach(key => {
-        const info = key === 'custom'
-          ? { latin: this.state.dhikr.custom.latin || 'Dzikir kustom' }
-          : this.getDhikrInfoById(key);
+        const entry = data[key];
+        const info = this.getDhikrInfoById(entry.dhikrId || key);
         const item = document.createElement('p');
         item.className = 'recap-item';
-        item.textContent = `${info.latin}: ${Number(data[key].count) || 0} kali`;
+        const name = String(entry.name || info.name || 'Dzikir');
+        item.textContent = `${name}: ${Number(entry.count) || 0} kali`;
         row.appendChild(item);
       });
       container.appendChild(row);

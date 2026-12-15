@@ -172,18 +172,20 @@
             <div class="dhikr-description">
               <label class="field-label" for="dhikrSelect">Pilih dzikir</label>
               <select id="dhikrSelect" class="input" aria-label="Pilih dzikir">
-                <option value="subhanallah">Subhanallah</option>
-                <option value="alhamdulillah">Alhamdulillah</option>
-                <option value="allahu-akbar">Allahu Akbar</option>
-                <option value="astaghfirullah">Astaghfirullah</option>
-                <option value="tahlil">Laa ilaaha illallah</option>
+                <option value="subhanallah">Tasbih</option>
+                <option value="alhamdulillah">Tahmid</option>
+                <option value="allahu-akbar">Takbir</option>
+                <option value="astaghfirullah">Istighfar</option>
+                <option value="tahlil">Tahlil</option>
                 <option value="custom">Dzikir kustom</option>
               </select>
               <div id="dhikrCustomFields" class="stack hidden">
-                <input id="dhikrCustomLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / nama dzikir" />
+                <input id="dhikrCustomName" class="input" type="text" maxlength="120" placeholder="Nama dzikir" />
+                <input id="dhikrCustomLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / transliterasi (opsional)" />
                 <input id="dhikrCustomArabic" class="input arabic-input" dir="rtl" type="text" maxlength="160" placeholder="Teks Arab (opsional)" />
                 <input id="dhikrCustomMeaning" class="input" type="text" maxlength="180" placeholder="Arti ringkas (opsional)" />
               </div>
+              <span class="badge" id="dhikrName">Tasbih</span>
               <p class="arabic-text" id="dhikrArabic" dir="rtl"></p>
               <h2 class="section-title dhikr-latin" id="dhikrLatin"></h2>
               <p class="card-sub" id="dhikrMeaning"></p>
@@ -215,6 +217,10 @@
               <button type="button" class="tasbih-button" id="btnDhikrAdd" aria-label="Tambah satu hitungan">+1</button>
             </div>
             <label class="toggle-row"><input type="checkbox" id="dhikrHaptic" /> Getar saat menghitung (jika didukung)</label>
+            <div class="cycle-sync-row">
+              <p id="dhikrSyncStatus" class="cycle-sync-status" data-state="local" role="status" aria-live="polite">Riwayat dzikir tersimpan lokal dan akan disinkronkan ke spreadsheet bersama.</p>
+              <button type="button" class="btn-secondary" id="btnSyncDhikr">Sinkronkan</button>
+            </div>
           </article>
           <form id="formCustomDhikr" class="card admin-only-block">
             <div class="card-header">

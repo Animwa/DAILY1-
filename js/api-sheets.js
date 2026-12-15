@@ -1,6 +1,7 @@
 const SheetsAPI = {
   isSynced: false,
   hasIbadahSheet: null,
+  hasDhikrLogSheet: null,
 
   state: {
     Doa: [],
@@ -11,6 +12,7 @@ const SheetsAPI = {
     Keuangan: [],
     Catatan: [],
     DzikirCustom: [],
+    DzikirLog: [],
     JenisOlahraga: [],
     'Progres Ibadah': [],
     'Pemantauan siklus': []
@@ -30,6 +32,7 @@ const SheetsAPI = {
           Keuangan: Array.isArray(parsed.Keuangan) ? parsed.Keuangan : [],
           Catatan: Array.isArray(parsed.Catatan) ? parsed.Catatan : [],
           DzikirCustom: Array.isArray(parsed.DzikirCustom) ? parsed.DzikirCustom : [],
+          DzikirLog: Array.isArray(parsed.DzikirLog) ? parsed.DzikirLog : [],
           JenisOlahraga: Array.isArray(parsed.JenisOlahraga) ? parsed.JenisOlahraga : [],
           'Progres Ibadah': Array.isArray(parsed['Progres Ibadah']) ? parsed['Progres Ibadah'] : [],
           'Pemantauan siklus': Array.isArray(parsed['Pemantauan siklus']) ? parsed['Pemantauan siklus'] : []
@@ -75,7 +78,9 @@ const SheetsAPI = {
 
       const incoming = json.data || {};
       this.hasIbadahSheet = Array.isArray(incoming['Progres Ibadah']);
+      this.hasDhikrLogSheet = Array.isArray(incoming.DzikirLog);
       const cachedCustomDhikr = this.state.DzikirCustom || [];
+      const cachedDhikrLog = this.state.DzikirLog || [];
       const cachedExerciseTypes = this.state.JenisOlahraga || [];
       const cachedIbadahProgress = this.state['Progres Ibadah'] || [];
       const cachedCycleData = this.state['Pemantauan siklus'] || [];
@@ -88,6 +93,7 @@ const SheetsAPI = {
         Keuangan: Array.isArray(incoming.Keuangan) ? incoming.Keuangan : [],
         Catatan: Array.isArray(incoming.Catatan) ? incoming.Catatan : [],
         DzikirCustom: Array.isArray(incoming.DzikirCustom) ? incoming.DzikirCustom : cachedCustomDhikr,
+        DzikirLog: Array.isArray(incoming.DzikirLog) ? incoming.DzikirLog : cachedDhikrLog,
         JenisOlahraga: Array.isArray(incoming.JenisOlahraga) ? incoming.JenisOlahraga : cachedExerciseTypes,
         'Progres Ibadah': Array.isArray(incoming['Progres Ibadah'])
           ? incoming['Progres Ibadah']
@@ -255,6 +261,56 @@ const SheetsAPI = {
       .filter(row => String(row.id) !== String(id));
     this.saveCache();
     return result;
+  },
+
+  async upsertDhikrLog(date, dhikrId, entry) {
+    const apiUrl = getApiUrl();
+    if (!apiUrl) {
+      return { ok: false, skipped: true, error: 'Atur URL spreadsheet untuk menyinkronkan progres dzikir.' };
+    }
+
+    const payload = {
+      id: entry.recordId,
+      date,
+      dhikrId,
+      name: entry.name,
+      count: Number(entry.count) || 0,
+      target: Number(entry.target) || 33,
+      updatedAt: entry.updatedAt || new Date().toISOString()
+    };
+    try {
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ sheet: 'DzikirLog', action: 'upsert_dhikr_log', payload })
+      });
+      const result = await response.json();
+      if (!result.ok) {
+        showToast(result.error || 'Gagal menyinkronkan progres dzikir.');
+        return result;
+      }
+
+      const row = result.data || {
+        id: payload.id,
+        tanggal: payload.date,
+        dzikir_id: payload.dhikrId,
+        nama_dzikir: payload.name,
+        jumlah: payload.count,
+        target: payload.target,
+        updated_at: payload.updatedAt
+      };
+      const rows = [...(this.state.DzikirLog || [])];
+      const rowIndex = rows.findIndex(item => String(item.id) === String(row.id));
+      if (rowIndex >= 0) rows[rowIndex] = row;
+      else rows.push(row);
+      this.state.DzikirLog = rows;
+      this.saveCache();
+      return result;
+    } catch (error) {
+      showToast(`Koneksi gagal saat menyinkronkan dzikir: ${error.message}`);
+      return { ok: false, error: error.message };
+    }
   },
 
   // Aksi khusus viewer: mencentang status & mengisi catatan pelaksanaan habit harian tanpa PIN admin
