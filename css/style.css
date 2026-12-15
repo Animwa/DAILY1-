@@ -1035,6 +1035,7 @@ body {
 body:not(.is-synced-admin) .danger-btn,
 body:not(.is-synced-admin) .btn-delete,
 body:not(.is-synced-admin) .delete-btn,
+body:not(.is-synced-admin) .ibadah-session-remove,
 body:not(.is-synced-admin) .edit-btn,
 body:not(.is-synced-admin) .admin-only-block,
 body:not(.is-synced-admin) [data-action="delete"],

@@ -1219,6 +1219,10 @@ const PersonalTrackerModule = {
   },
 
   deleteIbadahSession(kind, date, id) {
+    if (!document.body.classList.contains('is-synced-admin')) {
+      showToast('Hapus progres hanya tersedia untuk admin yang tersinkronisasi.');
+      return;
+    }
     if (!confirm('Hapus sesi ini? Sesi lain pada tanggal yang sama tidak akan terpengaruh.')) return;
     const existing = this.getIbadahSessions(kind, date);
     const next = existing.filter(session => session.id !== id);
