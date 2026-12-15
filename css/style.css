@@ -588,6 +588,27 @@ body {
 
 .cycle-dot.period { background: #db2777; }
 .cycle-dot.estimate { background: #ea580c; }
+.cycle-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+}
+.cycle-sync-status {
+  flex: 1;
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.cycle-sync-status[data-state="synced"] { color: var(--green); }
+.cycle-sync-status[data-state="error"] { color: var(--red); }
+.cycle-sync-row .btn-secondary {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+}
 .cycle-day-form { border-top: 1px solid var(--border); padding-top: 10px; }
 .cycle-disclaimer { font-size: 0.7rem; color: var(--text-muted); }
 .cycle-card .field-label { flex-shrink: 0; }
@@ -861,6 +882,49 @@ body {
 .ibadah-session-remove:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+.wellness-day-card { gap: 10px; }
+.wellness-history-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.wellness-history-section h3 {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.wellness-history-section p {
+  margin: 0;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.wellness-exercise-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wellness-exercise-item {
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--surface);
+}
+.wellness-history-progress { margin-top: 2px; }
+.exercise-type-admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+.exercise-type-admin-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .text-green { color: var(--green); }

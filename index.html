@@ -331,9 +331,13 @@
           <article class="card cycle-card">
             <div class="card-header">
               <h2 class="section-title">Pemantauan siklus</h2>
-              <label class="toggle-row compact"><input type="checkbox" id="cyclePrivacyToggle" /> Sembunyikan detail</label>
+              <label class="toggle-row compact"><input type="checkbox" id="cyclePrivacyToggle" /> Sembunyikan detail di layar</label>
             </div>
-            <p class="card-sub">Data siklus hanya disimpan di perangkat ini dan tidak disinkronkan ke Sheets.</p>
+            <p class="card-sub"></p>
+            <div class="cycle-sync-row">
+              <p class="cycle-sync-status" id="cycleSyncStatus" role="status" aria-live="polite">Memeriksa status sinkronisasi…</p>
+              <button type="button" class="btn-secondary" id="btnSyncCycle">Muat / sinkronkan</button>
+            </div>
             <div id="cyclePrivateDetails">
               <p class="badge" id="cyclePhaseLabel">Belum ada data siklus</p>
               <form id="formCycleSettings" class="stack">
@@ -376,10 +380,13 @@
         </div>
 
         <div id="tr-sehat" class="sub-panel">
-          <form id="formWellness" class="card">
+          <div class="card">
             <h2 class="section-title">Pantauan olahraga & hidup sehat</h2>
             <label class="field-label" for="wellnessDate">Tanggal</label>
             <input id="wellnessDate" class="input" type="date" required />
+          </div>
+          <form id="formWater" class="card">
+            <h2 class="section-title">Minum air putih</h2>
             <div class="form-row">
               <label class="field-label" for="waterMl">Air minum (ml)</label>
               <input id="waterMl" class="input" type="number" min="0" max="20000" step="50" inputmode="numeric" value="0" />
@@ -391,16 +398,35 @@
             <div class="progress-track"><div class="progress-fill" id="waterProgress"></div></div>
             <p class="card-sub" id="waterProgressLabel">0 / 2000 ml</p>
             <button type="button" class="btn-secondary sm" id="btnAddWater">+250 ml</button>
-            <hr class="section-divider" />
-            <label class="field-label" for="exerciseType">Olahraga (lari, jalan kaki, kalisthenics, dll.)</label>
-            <input id="exerciseType" class="input" type="text" maxlength="100" placeholder="Jenis olahraga" />
+            <button type="submit" class="btn-primary">Simpan progres air</button>
+          </form>
+          <form id="formExercise" class="card">
+            <h2 class="section-title">Catat olahraga</h2>
+            <label class="field-label" for="exerciseType">Jenis olahraga</label>
+            <select id="exerciseType" class="input" required>
+              <option value="">Pilih jenis olahraga</option>
+            </select>
+            <p class="card-sub" id="exerciseTypeSyncStatus" role="status" aria-live="polite"></p>
             <div class="form-row">
-              <input id="exerciseDuration" class="input" type="number" min="0" max="1440" placeholder="Durasi (menit)" />
-              <input id="exerciseSets" class="input" type="number" min="0" max="1000" placeholder="Set" />
-              <input id="exerciseReps" class="input" type="number" min="0" max="10000" placeholder="Repetisi" />
+              <input id="exerciseDuration" class="input" type="number" min="0" max="1440" inputmode="numeric" placeholder="Durasi (menit)" />
+              <input id="exerciseSets" class="input" type="number" min="0" max="1000" inputmode="numeric" placeholder="Set" />
+              <input id="exerciseReps" class="input" type="number" min="0" max="10000" inputmode="numeric" placeholder="Repetisi" />
             </div>
             <label class="toggle-row"><input id="exerciseDone" type="checkbox" /> Olahraga selesai hari ini</label>
-            <hr class="section-divider" />
+            <button type="submit" class="btn-primary">Simpan olahraga</button>
+          </form>
+          <section class="card admin-only-block" id="exerciseTypeAdminPanel">
+            <h2 class="section-title">Master jenis olahraga (Admin)</h2>
+            <form id="formExerciseType" class="stack">
+              <label class="field-label" for="exerciseTypeName">Jenis olahraga baru</label>
+              <input id="exerciseTypeName" class="input" type="text" maxlength="80" placeholder="Contoh: Bersepeda" required />
+              <button type="submit" class="btn-primary">Tambah jenis olahraga</button>
+            </form>
+            <p class="card-sub" id="exerciseTypeAdminStatus" role="status" aria-live="polite"></p>
+            <div id="exerciseTypeAdminList" class="stack"></div>
+          </section>
+          <form id="formHealthyHabits" class="card">
+            <h2 class="section-title">Kebiasaan sehat</h2>
             <div class="form-row">
               <label class="field-label" for="sleepHours">Tidur (jam)</label>
               <input id="sleepHours" class="input" type="number" min="0" max="24" step="0.25" placeholder="Contoh: 7.5" />
@@ -408,10 +434,10 @@
             <label class="toggle-row"><input id="stretchDone" type="checkbox" /> Peregangan dilakukan</label>
             <input id="healthyHabitName" class="input" type="text" maxlength="80" placeholder="Kebiasaan sehat lain (opsional)" />
             <label class="toggle-row"><input id="healthyHabitDone" type="checkbox" /> Kebiasaan sehat lain dilakukan</label>
-            <button type="submit" class="btn-primary">Simpan catatan harian</button>
+            <button type="submit" class="btn-primary">Simpan kebiasaan sehat</button>
           </form>
           <div class="card">
-            <h2 class="section-title">Riwayat hidup sehat</h2>
+            <h2 class="section-title">Sudah ngapain saja?</h2>
             <div id="wellnessHistory" class="stack"></div>
           </div>
         </div>

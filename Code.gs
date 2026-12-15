@@ -4,6 +4,7 @@
  * - doPost:
  *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Doa/Kalender/Target/Keuangan/Catatan dan toggle HabitLog
  *   * DzikirCustom hanya dapat dikelola Admin dengan PIN
+ *   * Pemantauan siklus dibaca dan diubah hanya setelah verifikasi PIN Admin
  *   * Aksi khusus viewer 'toggle_habit_log' pada sheet 'HabitLog' diizinkan tanpa PIN admin
  * - initSheets / setupSheets_: Membuat tab & header sesuai ALLOWED_SHEETS
  */
@@ -16,7 +17,9 @@ const ALLOWED_SHEETS = {
   Target: ['id', 'judul', 'kategori', 'progres', 'status', 'tenggat'],
   Keuangan: ['id', 'tanggal', 'jenis', 'kategori', 'nominal', 'keterangan'],
   Catatan: ['id', 'tipe', 'judul', 'isi', 'status', 'created_at'],
-  DzikirCustom: ['id', 'nama', 'latin', 'arab', 'arti', 'created_at']
+  DzikirCustom: ['id', 'nama', 'latin', 'arab', 'arti', 'created_at'],
+  JenisOlahraga: ['id', 'nama', 'created_at'],
+  'Pemantauan siklus': ['id', 'jenis', 'tanggal', 'start_date', 'cycle_length', 'period_length', 'status', 'symptoms', 'updated_at']
 };
 
 function sha256Hex_(input) {
@@ -153,6 +156,7 @@ function doGet(e) {
     if (targetSheet === 'all') {
       const result = {};
       Object.keys(ALLOWED_SHEETS).forEach(sheetName => {
+        if (sheetName === 'Pemantauan siklus') return;
         result[sheetName] = readSheetData_(ss, sheetName);
       });
       return jsonResponse_({ ok: true, data: result, timestamp: new Date().toISOString() });
@@ -160,6 +164,9 @@ function doGet(e) {
 
     if (!ALLOWED_SHEETS[targetSheet]) {
       return jsonResponse_({ ok: false, error: 'Nama sheet tidak diizinkan.' });
+    }
+    if (targetSheet === 'Pemantauan siklus') {
+      return jsonResponse_({ ok: false, error: 'Data siklus memerlukan verifikasi PIN Admin.' });
     }
 
     return jsonResponse_({
@@ -277,6 +284,51 @@ function doPost(e) {
       return jsonResponse_({ ok: false, error: 'PIN salah atau belum diisi untuk mengubah data.' });
     }
 
+    if (sheetName === 'Pemantauan siklus' && action === 'read_cycle') {
+      return jsonResponse_({
+        ok: true,
+        data: readSheetData_(ss, sheetName),
+        timestamp: new Date().toISOString()
+      });
+    }
+
+    if (sheetName === 'Pemantauan siklus' && action === 'upsert_cycle_record') {
+      const cycleRecord = validateCycleRecord_(payload || {});
+      if (!cycleRecord.ok) return jsonResponse_({ ok: false, error: cycleRecord.error });
+      const headers = ALLOWED_SHEETS[sheetName];
+      const rowData = headers.map(col => sanitizeCell_(cycleRecord.data[col]));
+      const savedRecord = {};
+      headers.forEach((col, index) => {
+        savedRecord[col] = rowData[index];
+      });
+      const rowIndex = findRowById_(sheet, cycleRecord.data.id);
+      if (rowIndex === -1) {
+        sheet.appendRow(rowData);
+      } else {
+        sheet.getRange(rowIndex, 1, 1, headers.length).setValues([rowData]);
+      }
+      return jsonResponse_({
+        ok: true,
+        id: cycleRecord.data.id,
+        data: savedRecord,
+        message: 'Data siklus berhasil disimpan.'
+      });
+    }
+
+    if (sheetName === 'Pemantauan siklus' && action === 'delete_cycle_record') {
+      const cycleId = sanitizeCell_(id || '');
+      const deleteDate = String(cycleId).replace(/^day:/, '');
+      if (!/^day:\d{4}-\d{2}-\d{2}$/.test(String(cycleId)) || !isValidCycleDate_(deleteDate)) {
+        return jsonResponse_({ ok: false, error: 'ID catatan tanggal siklus tidak valid.' });
+      }
+      const rowIndex = findRowById_(sheet, cycleId);
+      if (rowIndex !== -1) sheet.deleteRow(rowIndex);
+      return jsonResponse_({ ok: true, id: cycleId, message: 'Catatan tanggal siklus dihapus.' });
+    }
+    if (sheetName === 'Pemantauan siklus') {
+      return jsonResponse_({ ok: false, error: 'Aksi siklus tidak diizinkan.' });
+    }
+
     if (sheetName === 'DzikirCustom' && (action === 'create' || action === 'update')) {
       const custom = payload || {};
       if (!String(custom.nama || '').trim() || !String(custom.arti || '').trim()) {
@@ -287,6 +339,24 @@ function doPost(e) {
           String(custom.arab || '').length > 300 ||
           String(custom.arti).length > 300) {
         return jsonResponse_({ ok: false, error: 'Batas karakter dzikir terlampaui.' });
+      }
+    }
+
+    if (sheetName === 'JenisOlahraga' && (action === 'create' || action === 'update')) {
+      const sportName = String(payload && payload.nama || '').trim();
+      if (!sportName) {
+        return jsonResponse_({ ok: false, error: 'Nama olahraga wajib diisi.' });
+      }
+      if (sportName.length > 80) {
+        return jsonResponse_({ ok: false, error: 'Nama olahraga maksimal 80 karakter.' });
+      }
+      if (action === 'create') {
+        const duplicate = readSheetData_(ss, sheetName).some(record =>
+          String(record.nama || '').trim().toLowerCase() === sportName.toLowerCase()
+        );
+        if (duplicate) {
+          return jsonResponse_({ ok: false, error: 'Jenis olahraga tersebut sudah tersedia.' });
+        }
       }
     }
 
@@ -337,6 +407,73 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function validateCycleRecord_(payload) {
+  const id = String(payload.id || '').trim();
+  const updatedAt = new Date().toISOString();
+  if (id === 'settings') {
+    const startDate = normalizeDateStr_(payload.start_date || '');
+    const cycleLength = Number(payload.cycle_length);
+    const periodLength = Number(payload.period_length);
+    if (startDate && !isValidCycleDate_(startDate)) {
+      return { ok: false, error: 'Tanggal mulai siklus tidak valid.' };
+    }
+    if (!Number.isInteger(cycleLength) || cycleLength < 15 || cycleLength > 60 ||
+        !Number.isInteger(periodLength) || periodLength < 1 || periodLength > 10) {
+      return { ok: false, error: 'Panjang siklus harus 15–60 hari dan lama haid 1–10 hari.' };
+    }
+    return {
+      ok: true,
+      data: {
+        id: 'settings',
+        jenis: 'settings',
+        tanggal: '',
+        start_date: startDate,
+        cycle_length: cycleLength,
+        period_length: periodLength,
+        status: '',
+        symptoms: '',
+        updated_at: updatedAt
+      }
+    };
+  }
+
+  const date = normalizeDateStr_(payload.tanggal || '');
+  const status = String(payload.status || '').trim();
+  const symptoms = String(payload.symptoms || '').trim();
+  if (!/^day:\d{4}-\d{2}-\d{2}$/.test(id) || id !== `day:${date}` || !isValidCycleDate_(date)) {
+    return { ok: false, error: 'Tanggal catatan siklus tidak valid.' };
+  }
+  if (!['', 'period', 'spotting', 'symptoms'].includes(status)) {
+    return { ok: false, error: 'Status siklus tidak valid.' };
+  }
+  if (symptoms.length > 500) {
+    return { ok: false, error: 'Catatan gejala maksimal 500 karakter.' };
+  }
+  return {
+    ok: true,
+    data: {
+      id,
+      jenis: 'day',
+      tanggal: date,
+      start_date: '',
+      cycle_length: '',
+      period_length: '',
+      status,
+      symptoms,
+      updated_at: updatedAt
+    }
+  };
+}
+
+function isValidCycleDate_(date) {
+  const match = String(date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const parsed = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
+  return parsed.getUTCFullYear() === Number(match[1]) &&
+    parsed.getUTCMonth() + 1 === Number(match[2]) &&
+    parsed.getUTCDate() === Number(match[3]);
 }
 
 function findRowById_(sheet, targetId) {

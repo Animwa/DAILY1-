@@ -1,7 +1,7 @@
 const PersonalTrackerModule = {
   state: {
     dhikr: { selected: 'subhanallah', custom: { latin: '', arabic: '', meaning: '' }, target: 33, haptic: false, days: {} },
-    cycle: { startDate: '', cycleLength: 28, periodLength: 5, days: {}, private: false },
+    cycle: { startDate: '', cycleLength: 28, periodLength: 5, days: {}, private: false, settingsUpdatedAt: '', pendingDeletes: [] },
     ibadah: { reading: {}, murojaah: {} },
     wellness: { targetMl: 2000, days: {} }
   },
@@ -82,8 +82,21 @@ const PersonalTrackerModule = {
         this.state.cycle.periodLength = Number.isInteger(periodLength) && periodLength >= 1 && periodLength <= 10 ? periodLength : 5;
         this.state.cycle.startDate = this.isValidISODate(this.state.cycle.startDate) ? this.state.cycle.startDate : '';
         this.state.cycle.private = Boolean(this.state.cycle.private);
+        this.state.cycle.settingsUpdatedAt = typeof this.state.cycle.settingsUpdatedAt === 'string'
+          ? this.state.cycle.settingsUpdatedAt
+          : '';
+        this.state.cycle.pendingDeletes = Array.isArray(this.state.cycle.pendingDeletes)
+          ? this.state.cycle.pendingDeletes.filter(id => /^day:\d{4}-\d{2}-\d{2}$/.test(String(id)))
+          : [];
         Object.keys(this.state.cycle.days).forEach(date => {
-          if (!validObject(this.state.cycle.days[date])) delete this.state.cycle.days[date];
+          const day = this.state.cycle.days[date];
+          if (!this.isValidISODate(date) || !validObject(day)) {
+            delete this.state.cycle.days[date];
+            return;
+          }
+          if (!['', 'period', 'spotting', 'symptoms'].includes(String(day.status || ''))) day.status = '';
+          day.symptoms = String(day.symptoms || '').slice(0, 500);
+          day.updatedAt = typeof day.updatedAt === 'string' ? day.updatedAt : '';
         });
       }
       if (validObject(legacyIbadah)) {
@@ -117,7 +130,55 @@ const PersonalTrackerModule = {
         const waterTarget = Number(this.state.wellness.targetMl);
         this.state.wellness.targetMl = Number.isInteger(waterTarget) && waterTarget >= 250 && waterTarget <= 10000 ? waterTarget : 2000;
         Object.keys(this.state.wellness.days).forEach(date => {
-          if (!validObject(this.state.wellness.days[date])) delete this.state.wellness.days[date];
+          const day = this.state.wellness.days[date];
+          if (!this.isValidISODate(date) || !validObject(day)) {
+            delete this.state.wellness.days[date];
+            return;
+          }
+          const waterMl = Number(day.waterMl);
+          day.waterMl = Number.isInteger(waterMl) && waterMl >= 0 && waterMl <= 20000 ? waterMl : 0;
+          const dayTarget = Number(day.waterTargetMl);
+          day.waterTargetMl = Number.isInteger(dayTarget) && dayTarget >= 250 && dayTarget <= 10000
+            ? dayTarget
+            : this.state.wellness.targetMl;
+          const legacyExercise = day.exerciseType ? [{
+            id: `legacy-${date}`,
+            type: day.exerciseType,
+            duration: day.exerciseDuration,
+            sets: day.exerciseSets,
+            reps: day.exerciseReps,
+            done: day.exerciseDone,
+            savedAt: ''
+          }] : [];
+          const exerciseSessions = Array.isArray(day.exerciseSessions) && day.exerciseSessions.length
+            ? day.exerciseSessions
+            : legacyExercise;
+          day.exerciseSessions = exerciseSessions
+            .filter(session => validObject(session))
+            .map((session, index) => {
+              const duration = Number(session.duration !== undefined ? session.duration : session.exerciseDuration);
+              const sets = Number(session.sets !== undefined ? session.sets : session.exerciseSets);
+              const reps = Number(session.reps !== undefined ? session.reps : session.exerciseReps);
+              return {
+                id: typeof session.id === 'string' && session.id ? session.id : `legacy-${date}-${index + 1}`,
+                type: String(session.type || session.exerciseType || '').trim().slice(0, 80),
+                duration: Number.isInteger(duration) && duration >= 0 && duration <= 1440 ? duration : 0,
+                sets: Number.isInteger(sets) && sets >= 0 && sets <= 1000 ? sets : 0,
+                reps: Number.isInteger(reps) && reps >= 0 && reps <= 10000 ? reps : 0,
+                done: Boolean(session.done !== undefined ? session.done : session.exerciseDone),
+                savedAt: typeof session.savedAt === 'string' ? session.savedAt : ''
+              };
+            })
+            .filter(session => session.type);
+          const sleepHours = day.sleepHours;
+          day.sleepHours = sleepHours === '' || sleepHours == null
+            ? ''
+            : (Number.isFinite(Number(sleepHours)) && Number(sleepHours) >= 0 && Number(sleepHours) <= 24
+              ? Number(sleepHours)
+              : '');
+          day.stretchDone = Boolean(day.stretchDone);
+          day.healthyHabitName = String(day.healthyHabitName || '').slice(0, 80);
+          day.healthyHabitDone = Boolean(day.healthyHabitDone);
         });
       }
       if (shouldMigrateIbadah) this.save();
@@ -483,7 +544,8 @@ const PersonalTrackerModule = {
       this.save();
       TrackerKeuanganModule.renderCalendar();
     });
-    document.getElementById('formCycleSettings').addEventListener('submit', event => {
+    document.getElementById('btnSyncCycle').addEventListener('click', () => this.syncCycleFromSheets(true));
+    document.getElementById('formCycleSettings').addEventListener('submit', async event => {
       event.preventDefault();
       const start = document.getElementById('cycleStartDate').value;
       const cycleLength = Number(document.getElementById('cycleLength').value);
@@ -500,35 +562,296 @@ const PersonalTrackerModule = {
       this.state.cycle.startDate = start;
       this.state.cycle.cycleLength = cycleLength;
       this.state.cycle.periodLength = periodLength;
-      this.save();
+      this.state.cycle.settingsUpdatedAt = new Date().toISOString();
+      if (!this.save()) return;
       this.renderCycleSettings();
       this.renderCycleDate(TrackerKeuanganModule.selectedDate);
       TrackerKeuanganModule.renderCalendar();
-      showToast('Pengaturan siklus disimpan di perangkat ini.');
+      await this.persistCycleSettings();
     });
-    document.getElementById('formCycleDay').addEventListener('submit', event => {
+    document.getElementById('formCycleDay').addEventListener('submit', async event => {
       event.preventDefault();
       const date = TrackerKeuanganModule.selectedDate;
       const status = document.getElementById('cycleStatus').value;
-      const symptoms = document.getElementById('cycleSymptoms').value.trim();
+      const symptoms = document.getElementById('cycleSymptoms').value.trim().slice(0, 500);
       if (!this.isValidISODate(date)) {
         showToast('Tanggal kalender tidak valid.');
         return;
       }
+      const existingDay = this.state.cycle.days[date];
+      let cycleSettingsChanged = false;
       if (!status && !symptoms) {
         delete this.state.cycle.days[date];
       } else {
-        this.state.cycle.days[date] = { status, symptoms };
+        this.state.cycle.days[date] = { status, symptoms, updatedAt: new Date().toISOString() };
       }
-      if (status === 'period') this.state.cycle.startDate = date;
-      this.save();
+      if (status === 'period' && this.state.cycle.startDate !== date) {
+        this.state.cycle.startDate = date;
+        this.state.cycle.settingsUpdatedAt = new Date().toISOString();
+        cycleSettingsChanged = true;
+      }
+      if (!status && !symptoms && (existingDay || this.hasCycleRemoteRecord(`day:${date}`))) {
+        if (!this.state.cycle.pendingDeletes.includes(`day:${date}`)) {
+          this.state.cycle.pendingDeletes.push(`day:${date}`);
+        }
+      }
+      if (!this.save()) return;
       this.renderCycleSettings();
       this.renderCycleDate(date);
       TrackerKeuanganModule.renderCalendar();
-      showToast('Catatan siklus disimpan di perangkat ini.');
+      if (status || symptoms) await this.persistCycleDay(date);
+      else if (this.state.cycle.pendingDeletes.includes(`day:${date}`)) await this.persistCycleDelete(date);
+      else this.setCycleSyncStatus('Tidak ada catatan siklus untuk tanggal ini.', 'local');
+      if (cycleSettingsChanged) await this.persistCycleSettings();
     });
     document.getElementById('cyclePrivateDetails').classList.toggle('hidden', Boolean(this.state.cycle.private));
     this.renderCycleSettings();
+    const hasApiUrl = typeof getApiUrl === 'function' && Boolean(getApiUrl());
+    const hasPin = typeof getSessionPin === 'function' && Boolean(getSessionPin());
+    if (hasApiUrl && hasPin) {
+      this.setCycleSyncStatus('Memuat data siklus dari Sheets…', 'loading');
+    } else {
+      this.setCycleSyncStatus('Data lokal tersedia. Sinkronisasi memerlukan URL Sheets dan verifikasi Admin.', 'local');
+    }
+  },
+
+  setCycleSyncStatus(message, state) {
+    const status = document.getElementById('cycleSyncStatus');
+    if (!status) return;
+    status.textContent = message;
+    if (state) status.dataset.state = state;
+    else delete status.dataset.state;
+  },
+
+  hasCycleRemoteRecord(id) {
+    return (SheetsAPI.state['Pemantauan siklus'] || [])
+      .some(record => String(record.id) === String(id));
+  },
+
+  getCycleSettingsRecord(cycle = this.state.cycle) {
+    return {
+      id: 'settings',
+      jenis: 'settings',
+      tanggal: '',
+      start_date: cycle.startDate || '',
+      cycle_length: cycle.cycleLength,
+      period_length: cycle.periodLength,
+      status: '',
+      symptoms: '',
+      updated_at: cycle.settingsUpdatedAt || new Date().toISOString()
+    };
+  },
+
+  getCycleDayRecord(date, day = this.state.cycle.days[date]) {
+    return {
+      id: `day:${date}`,
+      jenis: 'day',
+      tanggal: date,
+      start_date: '',
+      cycle_length: '',
+      period_length: '',
+      status: day.status || '',
+      symptoms: day.symptoms || '',
+      updated_at: day.updatedAt || new Date().toISOString()
+    };
+  },
+
+  async persistCycleSettings() {
+    this.setCycleSyncStatus('Pengaturan tersimpan lokal; menyinkronkan ke Sheets…', 'loading');
+    const result = await SheetsAPI.upsertCycleRecord(this.getCycleSettingsRecord());
+    if (!result.ok) {
+      this.setCycleSyncStatus(`Tersimpan lokal; sinkronisasi tertunda. ${result.error || 'Periksa koneksi dan PIN Admin.'}`, 'error');
+      return false;
+    }
+    if (result.data && result.data.updated_at) {
+      this.state.cycle.settingsUpdatedAt = String(result.data.updated_at);
+      this.save();
+    }
+    this.setCycleSyncStatus('Pengaturan siklus tersinkron ke “Pemantauan siklus”.', 'synced');
+    showToast('Pengaturan siklus tersimpan dan tersinkron.');
+    return true;
+  },
+
+  async persistCycleDay(date) {
+    this.setCycleSyncStatus('Catatan tersimpan lokal; menyinkronkan ke Sheets…', 'loading');
+    const result = await SheetsAPI.upsertCycleRecord(this.getCycleDayRecord(date));
+    if (!result.ok) {
+      this.setCycleSyncStatus(`Tersimpan lokal; sinkronisasi tertunda. ${result.error || 'Periksa koneksi dan PIN Admin.'}`, 'error');
+      return false;
+    }
+    const day = this.state.cycle.days[date];
+    if (day && result.data && result.data.updated_at) {
+      day.updatedAt = String(result.data.updated_at);
+      this.save();
+    }
+    this.setCycleSyncStatus('Catatan siklus tersinkron ke “Pemantauan siklus”.', 'synced');
+    showToast('Catatan siklus tersimpan dan tersinkron.');
+    return true;
+  },
+
+  async persistCycleDelete(date) {
+    const id = `day:${date}`;
+    if (!this.state.cycle.pendingDeletes.includes(id)) this.state.cycle.pendingDeletes.push(id);
+    this.save();
+    if (!this.hasCycleRemoteRecord(id)) {
+      this.setCycleSyncStatus('Penghapusan tersimpan lokal dan menunggu sinkronisasi.', 'local');
+      return false;
+    }
+    this.setCycleSyncStatus('Menghapus catatan siklus dari Sheets…', 'loading');
+    const result = await SheetsAPI.deleteCycleRecord(id);
+    if (!result.ok) {
+      this.setCycleSyncStatus(`Penghapusan tersimpan lokal; sinkronisasi tertunda. ${result.error || ''}`, 'error');
+      return false;
+    }
+    this.state.cycle.pendingDeletes = this.state.cycle.pendingDeletes.filter(item => item !== id);
+    this.save();
+    this.setCycleSyncStatus('Catatan siklus dihapus dari Sheets.', 'synced');
+    showToast('Catatan siklus dihapus.');
+    return true;
+  },
+
+  parseRemoteCycleRecords(records) {
+    const remote = {
+      startDate: '',
+      cycleLength: 28,
+      periodLength: 5,
+      settingsUpdatedAt: '',
+      days: {}
+    };
+    (Array.isArray(records) ? records : []).forEach(record => {
+      if (!record || typeof record !== 'object') return;
+      if (record.jenis === 'settings' || record.id === 'settings') {
+        const cycleLength = Number(record.cycle_length);
+        const periodLength = Number(record.period_length);
+        remote.startDate = this.isValidISODate(String(record.start_date || ''))
+          ? String(record.start_date)
+          : '';
+        remote.cycleLength = Number.isInteger(cycleLength) && cycleLength >= 15 && cycleLength <= 60 ? cycleLength : 28;
+        remote.periodLength = Number.isInteger(periodLength) && periodLength >= 1 && periodLength <= 10 ? periodLength : 5;
+        remote.settingsUpdatedAt = String(record.updated_at || '');
+        return;
+      }
+      const date = String(record.tanggal || '');
+      const status = String(record.status || '');
+      if (record.jenis !== 'day' || !this.isValidISODate(date) ||
+          !['', 'period', 'spotting', 'symptoms'].includes(status)) return;
+      remote.days[date] = {
+        status,
+        symptoms: String(record.symptoms || '').slice(0, 500),
+        updatedAt: String(record.updated_at || '')
+      };
+    });
+    return remote;
+  },
+
+  cycleTimestamp(value) {
+    const timestamp = Date.parse(value || '');
+    return Number.isFinite(timestamp) ? timestamp : 0;
+  },
+
+  mergeCycleData(local, remote) {
+    const merged = {
+      startDate: remote.startDate,
+      cycleLength: remote.cycleLength,
+      periodLength: remote.periodLength,
+      settingsUpdatedAt: remote.settingsUpdatedAt,
+      days: {},
+      private: Boolean(local.private),
+      pendingDeletes: [...new Set(local.pendingDeletes || [])]
+    };
+    const uploads = [];
+    const localHasSettings = Boolean(local.settingsUpdatedAt || local.startDate ||
+      local.cycleLength !== 28 || local.periodLength !== 5);
+    const localSettingsWin = localHasSettings &&
+      (!remote.settingsUpdatedAt || !local.settingsUpdatedAt ||
+        this.cycleTimestamp(local.settingsUpdatedAt) >= this.cycleTimestamp(remote.settingsUpdatedAt));
+    if (localSettingsWin) {
+      merged.startDate = local.startDate;
+      merged.cycleLength = local.cycleLength;
+      merged.periodLength = local.periodLength;
+      merged.settingsUpdatedAt = local.settingsUpdatedAt || new Date().toISOString();
+      uploads.push(this.getCycleSettingsRecord(merged));
+    }
+
+    const pending = new Set(merged.pendingDeletes);
+    const dates = new Set([...Object.keys(local.days || {}), ...Object.keys(remote.days || {})]);
+    dates.forEach(date => {
+      if (pending.has(`day:${date}`)) return;
+      const localDay = local.days[date];
+      const remoteDay = remote.days[date];
+      const localWins = Boolean(localDay) && (!remoteDay || !localDay.updatedAt ||
+        this.cycleTimestamp(localDay.updatedAt) >= this.cycleTimestamp(remoteDay.updatedAt));
+      if (localWins) {
+        merged.days[date] = {
+          status: localDay.status || '',
+          symptoms: String(localDay.symptoms || '').slice(0, 500),
+          updatedAt: localDay.updatedAt || new Date().toISOString()
+        };
+        uploads.push(this.getCycleDayRecord(date, merged.days[date]));
+      } else if (remoteDay) {
+        merged.days[date] = { ...remoteDay };
+      }
+    });
+    return { cycle: merged, uploads };
+  },
+
+  async syncCycleFromSheets(promptForCredentials) {
+    this.setCycleSyncStatus('Memuat dan menggabungkan data siklus…', 'loading');
+    const result = await SheetsAPI.readCycle(Boolean(promptForCredentials));
+    if (!result.ok) {
+      const message = result.skipped
+        ? 'Data lokal tersedia. Sinkronisasi memerlukan URL Sheets dan verifikasi Admin.'
+        : `Data lokal tetap tersedia. ${result.error || 'Gagal memuat data siklus.'}`;
+      this.setCycleSyncStatus(message, result.skipped ? 'local' : 'error');
+      return false;
+    }
+
+    const local = JSON.parse(JSON.stringify(this.state.cycle));
+    const pendingDeletes = new Set(local.pendingDeletes || []);
+    const remoteRows = (result.data || []).filter(record => !pendingDeletes.has(String(record.id)));
+    const remote = this.parseRemoteCycleRecords(remoteRows);
+    const merged = this.mergeCycleData(local, remote);
+    this.state.cycle = merged.cycle;
+    if (!this.save()) {
+      this.setCycleSyncStatus('Data Sheets dimuat, tetapi cache lokal gagal disimpan.', 'error');
+      return false;
+    }
+    this.renderCycleSettings();
+    this.renderCycleDate(TrackerKeuanganModule.selectedDate);
+    TrackerKeuanganModule.renderCalendar();
+
+    let failed = false;
+    for (const id of [...this.state.cycle.pendingDeletes]) {
+      const deleted = await SheetsAPI.deleteCycleRecord(id);
+      if (deleted.ok) {
+        this.state.cycle.pendingDeletes = this.state.cycle.pendingDeletes.filter(item => item !== id);
+      } else {
+        failed = true;
+      }
+    }
+    for (const record of merged.uploads) {
+      const saved = await SheetsAPI.upsertCycleRecord(record);
+      if (!saved.ok) {
+        failed = true;
+        continue;
+      }
+      if (record.id === 'settings' && saved.data && saved.data.updated_at) {
+        this.state.cycle.settingsUpdatedAt = String(saved.data.updated_at);
+      } else if (saved.data && saved.data.updated_at) {
+        const date = String(record.tanggal || '');
+        if (this.state.cycle.days[date]) this.state.cycle.days[date].updatedAt = String(saved.data.updated_at);
+      }
+    }
+    this.save();
+    this.renderCycleSettings();
+    this.renderCycleDate(TrackerKeuanganModule.selectedDate);
+    TrackerKeuanganModule.renderCalendar();
+    if (failed) {
+      this.setCycleSyncStatus('Sebagian data masih tersimpan lokal dan akan dicoba lagi saat sinkronisasi berikutnya.', 'error');
+      return false;
+    }
+    this.setCycleSyncStatus('Data siklus tersinkron dengan sheet “Pemantauan siklus”.', 'synced');
+    return true;
   },
 
   renderCycleSettings() {
@@ -557,7 +880,7 @@ const PersonalTrackerModule = {
     const summary = document.getElementById('cycleSelectedSummary');
     if (!summary) return;
     if (this.state.cycle.private) {
-      summary.textContent = 'Detail siklus disembunyikan.';
+      summary.textContent = 'Detail siklus disembunyikan di layar; sinkronisasi tetap aktif.';
       return;
     }
     const marker = this.getCycleMarker(date);
@@ -986,68 +1309,290 @@ const PersonalTrackerModule = {
     dateInput.addEventListener('change', () => this.renderWellness());
     document.getElementById('waterMl').addEventListener('input', () => this.renderWater());
     document.getElementById('waterTarget').addEventListener('input', () => this.renderWater());
+    document.getElementById('waterMl').addEventListener('change', () => this.saveWater(false));
+    document.getElementById('waterTarget').addEventListener('change', () => this.saveWater(false));
     document.getElementById('btnAddWater').addEventListener('click', () => {
       const current = Number(document.getElementById('waterMl').value) || 0;
       document.getElementById('waterMl').value = Math.min(20000, current + 250);
       this.renderWater();
+      this.saveWater();
     });
-    document.getElementById('formWellness').addEventListener('submit', event => {
+    document.getElementById('formWater').addEventListener('submit', event => {
       event.preventDefault();
-      const date = dateInput.value;
-      const waterMl = Number(document.getElementById('waterMl').value);
-      const targetMl = Number(document.getElementById('waterTarget').value);
-      const sleepHours = document.getElementById('sleepHours').value;
-      if (!this.isValidISODate(date) || !Number.isInteger(waterMl) || waterMl < 0 || waterMl > 20000 ||
-          !Number.isInteger(targetMl) || targetMl < 250 || targetMl > 10000) {
-        showToast('Periksa tanggal, jumlah air (0–20.000 ml), dan target (250–10.000 ml).');
-        return;
-      }
-      if (sleepHours !== '' && (!Number.isFinite(Number(sleepHours)) || Number(sleepHours) < 0 || Number(sleepHours) > 24)) {
-        showToast('Jam tidur harus berada pada rentang 0–24.');
-        return;
-      }
-      const boundedNumbers = [
-        ['exerciseDuration', 1440, 'durasi olahraga'],
-        ['exerciseSets', 1000, 'jumlah set'],
-        ['exerciseReps', 10000, 'jumlah repetisi']
-      ];
-      for (const [id, max, label] of boundedNumbers) {
-        const value = document.getElementById(id).value;
-        if (value !== '' && (!Number.isInteger(Number(value)) || Number(value) < 0 || Number(value) > max)) {
-          showToast(`${label} harus berupa bilangan bulat 0–${max}.`);
-          return;
-        }
-      }
-      this.state.wellness.targetMl = targetMl;
-      this.state.wellness.days[date] = {
-        waterMl,
-        exerciseType: document.getElementById('exerciseType').value.trim(),
-        exerciseDuration: Number(document.getElementById('exerciseDuration').value) || 0,
-        exerciseSets: Number(document.getElementById('exerciseSets').value) || 0,
-        exerciseReps: Number(document.getElementById('exerciseReps').value) || 0,
-        exerciseDone: document.getElementById('exerciseDone').checked,
-        sleepHours: sleepHours === '' ? '' : Number(sleepHours),
-        stretchDone: document.getElementById('stretchDone').checked,
-        healthyHabitName: document.getElementById('healthyHabitName').value.trim(),
-        healthyHabitDone: document.getElementById('healthyHabitDone').checked
-      };
-      if (!this.save()) return;
-      this.renderWellness();
-      showToast('Catatan hidup sehat disimpan di perangkat ini.');
+      this.saveWater();
+    });
+    document.getElementById('formExercise').addEventListener('submit', event => {
+      event.preventDefault();
+      this.saveExercise();
+    });
+    document.getElementById('formHealthyHabits').addEventListener('submit', event => {
+      event.preventDefault();
+      this.saveHealthyHabits();
+    });
+    document.getElementById('formExerciseType').addEventListener('submit', event => {
+      event.preventDefault();
+      this.addExerciseType();
     });
     this.renderWellness();
+  },
+
+  getWellnessDay(date) {
+    if (!this.state.wellness.days[date]) {
+      this.state.wellness.days[date] = {
+        waterMl: 0,
+        waterTargetMl: this.state.wellness.targetMl || 2000,
+        exerciseSessions: [],
+        sleepHours: '',
+        stretchDone: false,
+        healthyHabitName: '',
+        healthyHabitDone: false
+      };
+    }
+    return this.state.wellness.days[date];
+  },
+
+  createExerciseSessionId() {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  },
+
+  saveWater(showConfirmation = true) {
+    const date = document.getElementById('wellnessDate').value;
+    const waterMlText = document.getElementById('waterMl').value;
+    const targetText = document.getElementById('waterTarget').value;
+    const waterMl = Number(waterMlText);
+    const targetMl = Number(targetText);
+    if (!this.isValidISODate(date) || waterMlText === '' || !Number.isInteger(waterMl) ||
+        waterMl < 0 || waterMl > 20000 || !Number.isInteger(targetMl) ||
+        targetMl < 250 || targetMl > 10000) {
+      showToast('Periksa tanggal, jumlah air (0–20.000 ml), dan target (250–10.000 ml).');
+      return false;
+    }
+    const hadDay = Boolean(this.state.wellness.days[date]);
+    const previousDay = hadDay ? { ...this.state.wellness.days[date] } : null;
+    const previousTarget = this.state.wellness.targetMl;
+    const day = this.getWellnessDay(date);
+    day.waterMl = waterMl;
+    day.waterTargetMl = targetMl;
+    this.state.wellness.targetMl = targetMl;
+    if (!this.save()) {
+      if (previousDay) this.state.wellness.days[date] = previousDay;
+      else delete this.state.wellness.days[date];
+      this.state.wellness.targetMl = previousTarget;
+      return false;
+    }
+    this.renderWater();
+    this.renderWellnessHistory();
+    if (showConfirmation) showToast('Progres air putih disimpan terpisah.');
+    return true;
+  },
+
+  saveExercise() {
+    const date = document.getElementById('wellnessDate').value;
+    const type = document.getElementById('exerciseType').value.trim().slice(0, 80);
+    if (!this.isValidISODate(date) || !type) {
+      showToast('Pilih tanggal dan jenis olahraga terlebih dahulu.');
+      return false;
+    }
+    const boundedNumbers = [
+      ['exerciseDuration', 1440, 'durasi olahraga'],
+      ['exerciseSets', 1000, 'jumlah set'],
+      ['exerciseReps', 10000, 'jumlah repetisi']
+    ];
+    const values = {};
+    for (const [id, max, label] of boundedNumbers) {
+      const text = document.getElementById(id).value;
+      if (text !== '' && (!Number.isInteger(Number(text)) || Number(text) < 0 || Number(text) > max)) {
+        showToast(`${label} harus berupa bilangan bulat 0–${max}.`);
+        return false;
+      }
+      values[id] = text === '' ? 0 : Number(text);
+    }
+    const hadDay = Boolean(this.state.wellness.days[date]);
+    const day = this.getWellnessDay(date);
+    if (!Array.isArray(day.exerciseSessions)) day.exerciseSessions = [];
+    const session = {
+      id: this.createExerciseSessionId(),
+      type,
+      duration: values.exerciseDuration,
+      sets: values.exerciseSets,
+      reps: values.exerciseReps,
+      done: document.getElementById('exerciseDone').checked,
+      savedAt: new Date().toISOString()
+    };
+    day.exerciseSessions.push(session);
+    if (!this.save()) {
+      day.exerciseSessions.pop();
+      if (!hadDay) delete this.state.wellness.days[date];
+      return false;
+    }
+    this.renderWellness();
+    showToast('Log olahraga disimpan terpisah.');
+    return true;
+  },
+
+  saveHealthyHabits() {
+    const date = document.getElementById('wellnessDate').value;
+    const sleepText = document.getElementById('sleepHours').value;
+    const sleepHours = sleepText === '' ? '' : Number(sleepText);
+    const stretchDone = document.getElementById('stretchDone').checked;
+    const healthyHabitName = document.getElementById('healthyHabitName').value.trim().slice(0, 80);
+    const healthyHabitDone = document.getElementById('healthyHabitDone').checked;
+    if (!this.isValidISODate(date)) {
+      showToast('Pilih tanggal yang valid.');
+      return false;
+    }
+    if (sleepText !== '' && (!Number.isFinite(sleepHours) || sleepHours < 0 || sleepHours > 24)) {
+      showToast('Jam tidur harus berada pada rentang 0–24.');
+      return false;
+    }
+    if (sleepHours === '' && !stretchDone && !healthyHabitName && !healthyHabitDone) {
+      showToast('Isi jam tidur atau tandai kebiasaan sehat sebelum menyimpan.');
+      return false;
+    }
+    const hadDay = Boolean(this.state.wellness.days[date]);
+    const previousDay = hadDay ? { ...this.state.wellness.days[date] } : null;
+    const day = this.getWellnessDay(date);
+    day.sleepHours = sleepHours;
+    day.stretchDone = stretchDone;
+    day.healthyHabitName = healthyHabitName;
+    day.healthyHabitDone = healthyHabitDone;
+    if (!this.save()) {
+      if (previousDay) this.state.wellness.days[date] = previousDay;
+      else delete this.state.wellness.days[date];
+      return false;
+    }
+    this.renderWellnessHistory();
+    showToast('Kebiasaan sehat disimpan terpisah.');
+    return true;
+  },
+
+  renderExerciseTypes(preferredType) {
+    const select = document.getElementById('exerciseType');
+    const status = document.getElementById('exerciseTypeSyncStatus');
+    const adminStatus = document.getElementById('exerciseTypeAdminStatus');
+    const adminList = document.getElementById('exerciseTypeAdminList');
+    if (!select) return;
+    const previous = preferredType || select.value;
+    const defaults = ['Running', 'Push Up', 'Sit Up', 'Jalan Kaki', 'Kalisthenics'];
+    const shared = Array.isArray(SheetsAPI.state.JenisOlahraga) ? SheetsAPI.state.JenisOlahraga : [];
+    const names = new Map();
+    defaults.concat(shared.map(item => String(item.nama || '').trim())).forEach(name => {
+      const clean = String(name || '').trim().slice(0, 80);
+      if (clean && !names.has(clean.toLocaleLowerCase('id-ID'))) names.set(clean.toLocaleLowerCase('id-ID'), clean);
+    });
+    select.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Pilih jenis olahraga';
+    select.appendChild(placeholder);
+    names.forEach(name => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+    if (previous && !names.has(previous.toLocaleLowerCase('id-ID'))) {
+      const legacy = document.createElement('option');
+      legacy.value = previous;
+      legacy.textContent = `${previous} (tersimpan sebelumnya)`;
+      select.appendChild(legacy);
+    }
+    select.value = previous || '';
+    if (status) {
+      status.textContent = SheetsAPI.isSynced
+        ? 'Pilihan bawaan dan jenis olahraga bersama sudah dimuat.'
+        : 'Pilihan bawaan/cache tersedia; jenis tambahan Admin dimuat saat tersambung.';
+    }
+    if (!adminList) return;
+    adminList.innerHTML = '';
+    shared.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'exercise-type-admin-row';
+      const label = document.createElement('span');
+      label.textContent = item.nama || '';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'delete-btn';
+      remove.textContent = 'Hapus';
+      remove.setAttribute('aria-label', `Hapus jenis olahraga ${item.nama || ''}`);
+      remove.addEventListener('click', () => this.deleteExerciseType(item));
+      row.append(label, remove);
+      adminList.appendChild(row);
+    });
+    if (adminStatus && !adminStatus.textContent) {
+      adminStatus.textContent = shared.length ? 'Jenis bersama tersimpan di Sheets.' : 'Belum ada jenis tambahan dari Admin.';
+    }
+  },
+
+  async addExerciseType() {
+    const input = document.getElementById('exerciseTypeName');
+    const name = input.value.trim().slice(0, 80);
+    if (!name) {
+      showToast('Nama jenis olahraga wajib diisi.');
+      return;
+    }
+    const builtIns = ['Running', 'Push Up', 'Sit Up', 'Jalan Kaki', 'Kalisthenics'];
+    const existing = builtIns.concat((SheetsAPI.state.JenisOlahraga || []).map(item => item.nama || ''))
+      .some(item => String(item).trim().toLocaleLowerCase('id-ID') === name.toLocaleLowerCase('id-ID'));
+    if (existing) {
+      showToast('Jenis olahraga tersebut sudah tersedia.');
+      input.focus();
+      return;
+    }
+    const adminStatus = document.getElementById('exerciseTypeAdminStatus');
+    adminStatus.textContent = 'Menyimpan jenis olahraga ke Sheets…';
+    const result = await SheetsAPI.mutate('JenisOlahraga', 'create', { nama: name });
+    if (!result.ok) {
+      adminStatus.textContent = `Jenis olahraga belum tersimpan. ${result.error || 'Periksa koneksi dan PIN Admin.'}`;
+      return;
+    }
+    SheetsAPI.state.JenisOlahraga = [...(SheetsAPI.state.JenisOlahraga || []), {
+      id: result.id,
+      nama: name,
+      created_at: new Date().toISOString()
+    }];
+    SheetsAPI.saveCache();
+    input.value = '';
+    adminStatus.textContent = 'Jenis olahraga berhasil disimpan dan tersedia untuk Viewer.';
+    this.renderExerciseTypes();
+  },
+
+  async deleteExerciseType(item) {
+    if (!item || !item.id || !confirm(`Hapus jenis olahraga "${item.nama || ''}" dari daftar bersama?`)) return;
+    const adminStatus = document.getElementById('exerciseTypeAdminStatus');
+    adminStatus.textContent = 'Menghapus jenis olahraga dari Sheets…';
+    const result = await SheetsAPI.mutate('JenisOlahraga', 'delete', {}, item.id);
+    if (!result.ok) {
+      adminStatus.textContent = `Jenis olahraga belum terhapus. ${result.error || 'Periksa koneksi dan PIN Admin.'}`;
+      return;
+    }
+    SheetsAPI.state.JenisOlahraga = (SheetsAPI.state.JenisOlahraga || [])
+      .filter(entry => String(entry.id) !== String(item.id));
+    SheetsAPI.saveCache();
+    adminStatus.textContent = 'Jenis olahraga dihapus dari daftar bersama.';
+    this.renderExerciseTypes();
   },
 
   renderWellness() {
     const date = document.getElementById('wellnessDate').value || getTodayISO();
     const data = this.state.wellness.days[date] || {};
+    const sessions = Array.isArray(data.exerciseSessions) && data.exerciseSessions.length
+      ? data.exerciseSessions
+      : (data.exerciseType ? [{
+          type: data.exerciseType,
+          duration: data.exerciseDuration,
+          sets: data.exerciseSets,
+          reps: data.exerciseReps,
+          done: data.exerciseDone
+        }] : []);
+    const latestExercise = sessions.length ? sessions[sessions.length - 1] : {};
     document.getElementById('waterMl').value = data.waterMl || 0;
-    document.getElementById('waterTarget').value = this.state.wellness.targetMl || 2000;
-    document.getElementById('exerciseType').value = data.exerciseType || '';
-    document.getElementById('exerciseDuration').value = data.exerciseDuration || '';
-    document.getElementById('exerciseSets').value = data.exerciseSets || '';
-    document.getElementById('exerciseReps').value = data.exerciseReps || '';
-    document.getElementById('exerciseDone').checked = Boolean(data.exerciseDone);
+    document.getElementById('waterTarget').value = data.waterTargetMl || this.state.wellness.targetMl || 2000;
+    this.renderExerciseTypes(latestExercise.type || '');
+    document.getElementById('exerciseDuration').value = latestExercise.duration || '';
+    document.getElementById('exerciseSets').value = latestExercise.sets || '';
+    document.getElementById('exerciseReps').value = latestExercise.reps || '';
+    document.getElementById('exerciseDone').checked = Boolean(latestExercise.done);
     document.getElementById('sleepHours').value = data.sleepHours === 0 ? '0' : (data.sleepHours || '');
     document.getElementById('stretchDone').checked = Boolean(data.stretchDone);
     document.getElementById('healthyHabitName').value = data.healthyHabitName || '';
@@ -1073,21 +1618,76 @@ const PersonalTrackerModule = {
     }
     dates.forEach(date => {
       const data = this.state.wellness.days[date];
-      const row = document.createElement('div');
-      row.className = 'recap-day-card';
+      const card = document.createElement('div');
+      card.className = 'recap-day-card wellness-day-card';
       const title = document.createElement('strong');
       title.textContent = formatDateLongID(date);
-      const info = [];
-      info.push(`Air ${Number(data.waterMl) || 0} ml`);
-      if (data.exerciseType) info.push(`${data.exerciseType}${data.exerciseDuration ? `, ${data.exerciseDuration} menit` : ''}${data.exerciseDone ? ' ✓' : ''}`);
-      if (data.sleepHours !== '' && data.sleepHours !== undefined) info.push(`Tidur ${data.sleepHours} jam`);
-      if (data.stretchDone) info.push('Peregangan ✓');
-      if (data.healthyHabitName) info.push(`${data.healthyHabitName}${data.healthyHabitDone ? ' ✓' : ''}`);
-      const text = document.createElement('p');
-      text.className = 'recap-item';
-      text.textContent = info.join(' · ');
-      row.append(title, text);
-      container.appendChild(row);
+      card.appendChild(title);
+      const water = document.createElement('section');
+      water.className = 'wellness-history-section';
+      const waterTitle = document.createElement('h3');
+      waterTitle.textContent = 'Minum air putih';
+      const waterAmount = Number(data.waterMl) || 0;
+      const waterTarget = Number(data.waterTargetMl) || Number(this.state.wellness.targetMl) || 2000;
+      const waterText = document.createElement('p');
+      waterText.textContent = `${waterAmount} ml dari target ${waterTarget} ml`;
+      const progressTrack = document.createElement('div');
+      progressTrack.className = 'progress-track wellness-history-progress';
+      const progressFill = document.createElement('div');
+      progressFill.className = 'progress-fill';
+      progressFill.style.width = `${Math.min(100, Math.round(waterAmount / waterTarget * 100))}%`;
+      progressTrack.appendChild(progressFill);
+      water.append(waterTitle, waterText, progressTrack);
+      card.appendChild(water);
+
+      const sessions = Array.isArray(data.exerciseSessions) && data.exerciseSessions.length
+        ? data.exerciseSessions
+        : (data.exerciseType ? [{
+            type: data.exerciseType,
+            duration: data.exerciseDuration,
+            sets: data.exerciseSets,
+            reps: data.exerciseReps,
+            done: data.exerciseDone
+          }] : []);
+      if (sessions.length) {
+        const exercise = document.createElement('section');
+        exercise.className = 'wellness-history-section';
+        const exerciseTitle = document.createElement('h3');
+        exerciseTitle.textContent = 'Olahraga';
+        const list = document.createElement('div');
+        list.className = 'wellness-exercise-list';
+        sessions.forEach((session, index) => {
+          const item = document.createElement('p');
+          item.className = 'wellness-exercise-item';
+          const details = [
+            session.duration ? `${session.duration} menit` : '',
+            session.sets ? `${session.sets} set` : '',
+            session.reps ? `${session.reps} repetisi` : '',
+            session.done ? 'Selesai' : ''
+          ].filter(Boolean);
+          item.textContent = `${index + 1}. ${session.type || data.exerciseType || 'Olahraga'}${details.length ? ` · ${details.join(' · ')}` : ''}`;
+          list.appendChild(item);
+        });
+        exercise.append(exerciseTitle, list);
+        card.appendChild(exercise);
+      }
+
+      const habits = [];
+      if (data.sleepHours !== '' && data.sleepHours !== undefined) habits.push(`Tidur ${data.sleepHours} jam`);
+      if (data.stretchDone) habits.push('Peregangan ✓');
+      if (data.healthyHabitName) habits.push(`${data.healthyHabitName}${data.healthyHabitDone ? ' ✓' : ''}`);
+      else if (data.healthyHabitDone) habits.push('Kebiasaan sehat lain ✓');
+      if (habits.length) {
+        const healthy = document.createElement('section');
+        healthy.className = 'wellness-history-section';
+        const healthyTitle = document.createElement('h3');
+        healthyTitle.textContent = 'Kebiasaan sehat';
+        const healthyText = document.createElement('p');
+        healthyText.textContent = habits.join(' · ');
+        healthy.append(healthyTitle, healthyText);
+        card.appendChild(healthy);
+      }
+      container.appendChild(card);
     });
   },
 

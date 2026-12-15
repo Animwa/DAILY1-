@@ -9,7 +9,9 @@ const SheetsAPI = {
     Target: [],
     Keuangan: [],
     Catatan: [],
-    DzikirCustom: []
+    DzikirCustom: [],
+    JenisOlahraga: [],
+    'Pemantauan siklus': []
   },
 
   loadCache() {
@@ -25,7 +27,9 @@ const SheetsAPI = {
           Target: Array.isArray(parsed.Target) ? parsed.Target : [],
           Keuangan: Array.isArray(parsed.Keuangan) ? parsed.Keuangan : [],
           Catatan: Array.isArray(parsed.Catatan) ? parsed.Catatan : [],
-          DzikirCustom: Array.isArray(parsed.DzikirCustom) ? parsed.DzikirCustom : []
+          DzikirCustom: Array.isArray(parsed.DzikirCustom) ? parsed.DzikirCustom : [],
+          JenisOlahraga: Array.isArray(parsed.JenisOlahraga) ? parsed.JenisOlahraga : [],
+          'Pemantauan siklus': Array.isArray(parsed['Pemantauan siklus']) ? parsed['Pemantauan siklus'] : []
         };
       }
     } catch (error) {
@@ -43,7 +47,7 @@ const SheetsAPI = {
     }
   },
 
-  // Baca data: tanpa PIN
+  // Data umum dibaca tanpa PIN; data siklus memakai endpoint khusus ber-PIN.
   async syncAll() {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
@@ -68,6 +72,8 @@ const SheetsAPI = {
 
       const incoming = json.data || {};
       const cachedCustomDhikr = this.state.DzikirCustom || [];
+      const cachedExerciseTypes = this.state.JenisOlahraga || [];
+      const cachedCycleData = this.state['Pemantauan siklus'] || [];
       this.state = {
         Doa: Array.isArray(incoming.Doa) ? incoming.Doa : [],
         Kalender: Array.isArray(incoming.Kalender) ? incoming.Kalender : [],
@@ -76,7 +82,11 @@ const SheetsAPI = {
         Target: Array.isArray(incoming.Target) ? incoming.Target : [],
         Keuangan: Array.isArray(incoming.Keuangan) ? incoming.Keuangan : [],
         Catatan: Array.isArray(incoming.Catatan) ? incoming.Catatan : [],
-        DzikirCustom: Array.isArray(incoming.DzikirCustom) ? incoming.DzikirCustom : cachedCustomDhikr
+        DzikirCustom: Array.isArray(incoming.DzikirCustom) ? incoming.DzikirCustom : cachedCustomDhikr,
+        JenisOlahraga: Array.isArray(incoming.JenisOlahraga) ? incoming.JenisOlahraga : cachedExerciseTypes,
+        'Pemantauan siklus': Array.isArray(incoming['Pemantauan siklus'])
+          ? incoming['Pemantauan siklus']
+          : cachedCycleData
       };
       this.saveCache();
       this.isSynced = true;
@@ -89,6 +99,70 @@ const SheetsAPI = {
       showToast('Mode offline: menampilkan data cache');
       return false;
     }
+  },
+
+  async readCycle(promptForCredentials = false) {
+    let apiUrl = getApiUrl();
+    if (!apiUrl && promptForCredentials && typeof window.promptApiUrlForSync === 'function') {
+      apiUrl = await window.promptApiUrlForSync();
+    }
+    if (!apiUrl) {
+      return { ok: false, skipped: true, error: 'Atur URL spreadsheet untuk memuat data siklus.' };
+    }
+
+    let pin = getSessionPin();
+    if (!pin && promptForCredentials && typeof window.promptPinForEdit === 'function') {
+      pin = await window.promptPinForEdit();
+    }
+    if (!pin) {
+      return { ok: false, skipped: true, error: 'Verifikasi PIN Admin diperlukan untuk mengakses data siklus.' };
+    }
+
+    try {
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ sheet: 'Pemantauan siklus', action: 'read_cycle', pin })
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        clearSessionPin();
+        window.updateAdminUiState?.();
+        return { ok: false, error: json.error || 'Gagal memuat data siklus.' };
+      }
+
+      this.state['Pemantauan siklus'] = Array.isArray(json.data) ? json.data : [];
+      this.saveCache();
+      setSessionPinForToday(pin);
+      this.isSynced = true;
+      window.updateAdminUiState?.();
+      return { ok: true, data: this.state['Pemantauan siklus'] };
+    } catch (error) {
+      return { ok: false, error: `Koneksi gagal saat memuat data siklus: ${error.message}` };
+    }
+  },
+
+  async upsertCycleRecord(payload) {
+    const result = await this.mutate('Pemantauan siklus', 'upsert_cycle_record', payload, payload.id);
+    if (!result.ok) return result;
+    const rows = [...(this.state['Pemantauan siklus'] || [])];
+    const index = rows.findIndex(row => String(row.id) === String(payload.id));
+    const savedRow = result.data || { ...payload, updated_at: new Date().toISOString() };
+    if (index >= 0) rows[index] = savedRow;
+    else rows.push(savedRow);
+    this.state['Pemantauan siklus'] = rows;
+    this.saveCache();
+    return result;
+  },
+
+  async deleteCycleRecord(id) {
+    const result = await this.mutate('Pemantauan siklus', 'delete_cycle_record', {}, id);
+    if (!result.ok) return result;
+    this.state['Pemantauan siklus'] = (this.state['Pemantauan siklus'] || [])
+      .filter(row => String(row.id) !== String(id));
+    this.saveCache();
+    return result;
   },
 
   // Aksi khusus viewer: mencentang status & mengisi catatan pelaksanaan habit harian tanpa PIN admin

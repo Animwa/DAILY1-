@@ -189,5 +189,6 @@ async function fullSync() {
     TrackerKeuanganModule.renderAll();
     PersonalTrackerModule.renderAll();
   }
+  await PersonalTrackerModule.syncCycleFromSheets(false);
   window.updateAdminUiState?.();
 }
