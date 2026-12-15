@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f5c4c" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://api.open-meteo.com https://api.aladhan.com; img-src 'self' data: https:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://api.open-meteo.com https://api.aladhan.com https://api.alquran.cloud; img-src 'self' data: https:;" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>" />
   <title>MyDaily — Personal Mobile Hub</title>
   <link rel="manifest" href="manifest.json" />
@@ -105,46 +105,57 @@
               <select id="quranSurahSelect" class="input" aria-label="Pilih Surah"></select>
               <button type="button" class="btn-secondary" id="btnToggleLatin">Latin: On</button>
             </div>
+            <p class="card-sub" id="quranIndexStatus">Memuat daftar surat...</p>
           </div>
           <div id="quranContainer" class="stack"></div>
         </div>
 
         <div id="ibadah-dzikir" class="sub-panel">
-          <article class="card center-box dhikr-card">
-            <label class="field-label" for="dhikrSelect">Dzikir</label>
-            <select id="dhikrSelect" class="input" aria-label="Pilih dzikir">
-              <option value="subhanallah">Subhanallah</option>
-              <option value="alhamdulillah">Alhamdulillah</option>
-              <option value="allahu-akbar">Allahu Akbar</option>
-              <option value="astaghfirullah">Astaghfirullah</option>
-              <option value="tahlil">Laa ilaaha illallah</option>
-              <option value="custom">Dzikir kustom</option>
-            </select>
-            <div id="dhikrCustomFields" class="stack hidden">
-              <input id="dhikrCustomLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / nama dzikir" />
-              <input id="dhikrCustomArabic" class="input arabic-input" dir="rtl" type="text" maxlength="160" placeholder="Teks Arab (opsional)" />
-              <input id="dhikrCustomMeaning" class="input" type="text" maxlength="180" placeholder="Arti ringkas (opsional)" />
-            </div>
-            <p class="arabic-text" id="dhikrArabic" dir="rtl"></p>
-            <h2 class="section-title dhikr-latin" id="dhikrLatin"></h2>
-            <p class="card-sub" id="dhikrMeaning"></p>
-            <label class="field-label" for="dhikrTargetSelect">Target hitungan</label>
-            <div class="form-row">
-              <select id="dhikrTargetSelect" class="input">
-                <option value="33">33</option>
-                <option value="66">66</option>
-                <option value="99">99</option>
-                <option value="100">100</option>
-                <option value="custom">Custom</option>
+          <article class="card dhikr-card">
+            <div class="dhikr-description">
+              <label class="field-label" for="dhikrSelect">Pilih dzikir</label>
+              <select id="dhikrSelect" class="input" aria-label="Pilih dzikir">
+                <option value="subhanallah">Subhanallah</option>
+                <option value="alhamdulillah">Alhamdulillah</option>
+                <option value="allahu-akbar">Allahu Akbar</option>
+                <option value="astaghfirullah">Astaghfirullah</option>
+                <option value="tahlil">Laa ilaaha illallah</option>
+                <option value="custom">Dzikir kustom</option>
               </select>
-              <input id="dhikrCustomTarget" class="input hidden" type="number" min="1" max="100000" inputmode="numeric" placeholder="Target" aria-label="Target hitungan custom" />
+              <div id="dhikrCustomFields" class="stack hidden">
+                <input id="dhikrCustomLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / nama dzikir" />
+                <input id="dhikrCustomArabic" class="input arabic-input" dir="rtl" type="text" maxlength="160" placeholder="Teks Arab (opsional)" />
+                <input id="dhikrCustomMeaning" class="input" type="text" maxlength="180" placeholder="Arti ringkas (opsional)" />
+              </div>
+              <p class="arabic-text" id="dhikrArabic" dir="rtl"></p>
+              <h2 class="section-title dhikr-latin" id="dhikrLatin"></h2>
+              <p class="card-sub" id="dhikrMeaning"></p>
             </div>
-            <div class="dhikr-count" id="dhikrCount" aria-live="polite">0</div>
-            <div class="progress-track"><div class="progress-fill" id="dhikrProgress"></div></div>
-            <p class="card-sub" id="dhikrProgressLabel">0 dari 33</p>
-            <div class="form-row dhikr-actions">
-              <button type="button" class="btn-primary dhikr-add" id="btnDhikrAdd">+1</button>
-              <button type="button" class="btn-secondary" id="btnDhikrReset">Ulang hitungan</button>
+
+            <div class="tasbih-device" aria-label="Tasbih digital">
+              <div class="tasbih-device-top">
+                <div class="tasbih-screen" aria-live="polite">
+                  <span class="lcd-ghost" aria-hidden="true">8888</span>
+                  <span class="dhikr-count" id="dhikrCount">0000</span>
+                </div>
+                <button type="button" class="tasbih-reset" id="btnDhikrReset" title="Ulang hitungan" aria-label="Ulang hitungan dengan konfirmasi">↺</button>
+              </div>
+              <div class="tasbih-readout">
+                <div class="progress-track"><div class="progress-fill" id="dhikrProgress"></div></div>
+                <p id="dhikrProgressLabel">0 dari 33</p>
+              </div>
+              <div class="tasbih-controls">
+                <label class="field-label" for="dhikrTargetSelect">Target</label>
+                <select id="dhikrTargetSelect" class="input">
+                  <option value="33">33</option>
+                  <option value="66">66</option>
+                  <option value="99">99</option>
+                  <option value="100">100</option>
+                  <option value="custom">Custom</option>
+                </select>
+                <input id="dhikrCustomTarget" class="input hidden" type="number" min="1" max="100000" inputmode="numeric" placeholder="Target" aria-label="Target hitungan custom" />
+              </div>
+              <button type="button" class="tasbih-button" id="btnDhikrAdd" aria-label="Tambah satu hitungan">+1</button>
             </div>
             <label class="toggle-row"><input type="checkbox" id="dhikrHaptic" /> Getar saat menghitung (jika didukung)</label>
           </article>
@@ -198,14 +209,26 @@
 
         <!-- Sub: Kiblat & Jadwal Sholat -->
         <div id="ibadah-kiblat" class="sub-panel">
-          <article class="card center-box">
+          <article class="card center-box qibla-card">
             <span class="card-label">Arah Kiblat dari Utara Geografis</span>
             <div class="compass-ring" id="compassRing">
-              <div class="compass-needle" id="compassNeedle">▲</div>
-              <span class="compass-n">U</span>
+              <div class="compass-dial" id="compassDial" aria-hidden="true"></div>
+              <div class="compass-heading-marker" title="Bagian atas perangkat"></div>
+              <div class="compass-needle" id="compassNeedle" title="Arah kiblat"></div>
+              <div class="compass-center" aria-hidden="true"></div>
             </div>
-            <div class="metric-lg" id="qiblaDegree">--°</div>
-            <p class="card-sub" id="qiblaStatus">Menghitung koordinat menuju Ka'bah...</p>
+            <div class="compass-key" aria-label="Keterangan kompas">
+              <span><i class="key-device"></i>Arah hadap HP (atas)</span>
+              <span><i class="key-qibla"></i>Arah kiblat</span>
+            </div>
+            <div class="compass-readings">
+              <div><span class="card-label">Bearing kiblat</span><strong class="metric-sm" id="qiblaDegree">--.-°</strong></div>
+              <div><span class="card-label">Arah hadap</span><strong class="metric-sm" id="compassHeadingDegree">--.-°</strong></div>
+              <div><span class="card-label">Arah mata angin</span><strong class="metric-sm" id="compassDirection">Belum aktif</strong></div>
+            </div>
+            <p class="badge" id="qiblaAlignment">Selisih kiblat: --°</p>
+            <p class="card-sub" id="compassLocation">Lokasi: default</p>
+            <p class="card-sub" id="qiblaStatus">Kompas belum aktif. Aktifkan sensor dan kalibrasi dengan gerakan angka 8.</p>
             <button type="button" class="btn-secondary sm" id="btnEnableCompass">Aktifkan Sensor Kompas HP</button>
           </article>
 
@@ -295,7 +318,8 @@
             <h2 class="section-title">Membaca Al-Qur'an</h2>
             <label class="field-label" for="quranProgressDate">Tanggal catatan</label>
             <input id="quranProgressDate" class="input" type="date" required />
-            <input id="quranProgressSurah" class="input" type="text" maxlength="100" placeholder="Nama surat" />
+            <input id="quranProgressSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
+            <small class="card-sub" id="quranProgressSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
             <div class="form-row">
               <input id="quranProgressAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
               <input id="quranProgressPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
@@ -308,7 +332,8 @@
             <h2 class="section-title">Muroja'ah</h2>
             <label class="field-label" for="murojaahProgressDate">Tanggal catatan</label>
             <input id="murojaahProgressDate" class="input" type="date" required />
-            <input id="murojaahProgressSurah" class="input" type="text" maxlength="100" placeholder="Nama surat / bagian yang diulang" />
+            <input id="murojaahProgressSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
+            <small class="card-sub" id="murojaahProgressSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
             <div class="form-row">
               <input id="murojaahProgressAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
               <input id="murojaahProgressPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
@@ -317,6 +342,7 @@
             <textarea id="murojaahProgressNote" class="input" rows="2" maxlength="500" placeholder="Catatan muroja'ah terakhir"></textarea>
             <button type="submit" class="btn-primary">Simpan progres muroja'ah</button>
           </form>
+          <datalist id="quranSurahOptions"></datalist>
           <div class="card">
             <h2 class="section-title">Riwayat progres bacaan</h2>
             <div id="quranProgressHistory" class="stack"></div>

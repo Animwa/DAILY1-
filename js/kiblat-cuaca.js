@@ -2,11 +2,39 @@ const KiblatCuacaModule = {
   lat: APP_CONFIG.DEFAULT_LAT,
   lon: APP_CONFIG.DEFAULT_LON,
   qiblaBearing: 0,
+  heading: null,
+  sensorStarted: false,
+  hasAbsoluteSensor: false,
+  orientationSource: '',
+  orientationHandler: null,
 
   init() {
     document.getElementById('btnDetectGPS').addEventListener('click', () => this.detectLocation(true));
     document.getElementById('btnEnableCompass').addEventListener('click', () => this.enableCompass());
+    this.orientationHandler = event => this.handleOrientation(event);
+    this.createCompassDial();
+    this.updateLocationLabel(false);
+    this.calculateQibla();
     this.detectLocation(false);
+  },
+
+  createCompassDial() {
+    const dial = document.getElementById('compassDial');
+    const directions = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+    for (let degree = 0; degree < 360; degree += 5) {
+      const tick = document.createElement('span');
+      tick.className = `compass-tick${degree % 45 === 0 ? ' major' : ''}`;
+      tick.style.transform = `rotate(${degree}deg)`;
+      dial.appendChild(tick);
+    }
+    directions.forEach((direction, index) => {
+      const label = document.createElement('span');
+      const degree = index * 45;
+      label.className = 'compass-direction-label';
+      label.textContent = direction;
+      label.style.transform = `translate(-50%, -50%) rotate(${degree}deg) translateY(-103px) rotate(${-degree}deg)`;
+      dial.appendChild(label);
+    });
   },
 
   detectLocation(notify) {
@@ -18,9 +46,11 @@ const KiblatCuacaModule = {
       (pos) => {
         this.lat = pos.coords.latitude;
         this.lon = pos.coords.longitude;
+        this.updateLocationLabel(true);
         this.updateAll(notify ? 'Lokasi GPS diperbarui.' : null);
       },
       () => {
+        this.updateLocationLabel(false);
         this.updateAll(notify ? 'Izin GPS ditolak, memakai lokasi default.' : null);
       },
       { timeout: 6000 }
@@ -47,32 +77,121 @@ const KiblatCuacaModule = {
     this.qiblaBearing = (toDeg(Math.atan2(y, x)) + 360) % 360;
 
     document.getElementById('qiblaDegree').textContent = `${this.qiblaBearing.toFixed(1)}°`;
-    document.getElementById('qiblaStatus').textContent = `Arahkan bagian atas HP ke ${this.qiblaBearing.toFixed(1)}° dari Utara sejati.`;
-    document.getElementById('compassNeedle').style.transform = `rotate(${this.qiblaBearing}deg)`;
+    this.updateCompassDisplay();
+  },
+
+  updateLocationLabel(isGps) {
+    const source = isGps ? 'GPS' : 'lokasi default';
+    document.getElementById('compassLocation').textContent =
+      `Lokasi (${source}): ${this.lat.toFixed(3)}, ${this.lon.toFixed(3)}`;
+  },
+
+  updateCompassDisplay() {
+    const ring = document.getElementById('compassRing');
+    const needle = document.getElementById('compassNeedle');
+    const headingDegree = document.getElementById('compassHeadingDegree');
+    const direction = document.getElementById('compassDirection');
+    const alignment = document.getElementById('qiblaAlignment');
+    const status = document.getElementById('qiblaStatus');
+    const relative = this.heading === null
+      ? this.qiblaBearing
+      : (this.qiblaBearing - this.heading + 360) % 360;
+
+    needle.style.transform = `rotate(${relative}deg)`;
+    document.getElementById('compassDial').style.transform =
+      `rotate(${this.heading === null ? 0 : -this.heading}deg)`;
+
+    if (this.heading === null) {
+      headingDegree.textContent = '--.-°';
+      direction.textContent = 'Belum aktif';
+      alignment.textContent = 'Selisih kiblat: aktifkan sensor';
+      status.textContent = 'Sensor belum aktif. Aktifkan sensor, lalu kalibrasi dengan menggerakkan HP membentuk angka 8.';
+      ring.classList.remove('compass-active');
+      return;
+    }
+
+    const names = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'];
+    const directionNames = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+    const directionIndex = Math.round(this.heading / 45) % 8;
+    let delta = (this.qiblaBearing - this.heading + 540) % 360 - 180;
+    if (Math.abs(delta) <= 5) {
+      alignment.textContent = 'Sudah sejajar kiblat (±5°)';
+      alignment.classList.add('aligned');
+    } else {
+      alignment.textContent = `Selisih ke kiblat: ${Math.abs(delta).toFixed(1)}° ${delta > 0 ? 'ke kanan' : 'ke kiri'}`;
+      alignment.classList.remove('aligned');
+    }
+    headingDegree.textContent = `${this.heading.toFixed(1)}°`;
+    direction.textContent = `${directionNames[directionIndex]} · ${names[directionIndex]}`;
+    ring.classList.add('compass-active');
+    status.textContent = this.orientationSource === 'relative'
+      ? 'Sensor orientasi aktif (perkiraan). Jauhkan dari benda logam dan gerakkan HP membentuk angka 8 untuk kalibrasi.'
+      : 'Sensor kompas aktif. Jika arah berfluktuasi, gerakkan HP membentuk angka 8 untuk kalibrasi.';
   },
 
   async enableCompass() {
     try {
+      if (typeof DeviceOrientationEvent === 'undefined') {
+        document.getElementById('qiblaStatus').textContent =
+          'Sensor kompas tidak tersedia. Bearing kiblat dan arah mata angin tetap ditampilkan tanpa arah hadap langsung.';
+        showToast('Sensor kompas tidak tersedia di perangkat ini.');
+        return;
+      }
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
         const perm = await DeviceOrientationEvent.requestPermission();
         if (perm !== 'granted') {
+          document.getElementById('qiblaStatus').textContent =
+            'Izin sensor ditolak. Aktifkan izin perangkat/browser untuk melihat arah hadap, atau gunakan bearing kiblat.';
           showToast('Izin sensor kompas ditolak browser.');
           return;
         }
       }
-      window.addEventListener('deviceorientationabsolute', (e) => this.handleOrientation(e), true);
-      window.addEventListener('deviceorientation', (e) => this.handleOrientation(e), true);
-      showToast('Sensor kompas aktif. Putar perangkat mendatar.');
-    } catch (_) {
-      showToast('Sensor kompas tidak tersedia di perangkat ini.');
+      if (!this.sensorStarted) {
+        window.addEventListener('deviceorientationabsolute', this.orientationHandler, true);
+        window.addEventListener('deviceorientation', this.orientationHandler, true);
+        this.sensorStarted = true;
+      }
+      document.getElementById('qiblaStatus').textContent =
+        'Menunggu sensor... Pegang HP mendatar dan gerakkan membentuk angka 8 untuk kalibrasi.';
+      showToast('Menunggu pembacaan sensor kompas.');
+      window.setTimeout(() => {
+        if (this.heading === null) {
+          document.getElementById('qiblaStatus').textContent =
+            'Belum ada data sensor. Periksa izin, HTTPS, dan dukungan perangkat; bearing kiblat tetap tersedia.';
+        }
+      }, 2500);
+    } catch (error) {
+      document.getElementById('qiblaStatus').textContent =
+        `Sensor tidak dapat diaktifkan: ${error.message || 'izin tidak tersedia'}. Bearing kiblat tetap ditampilkan.`;
+      showToast('Sensor kompas gagal diaktifkan.');
     }
   },
 
   handleOrientation(event) {
-    const heading = event.webkitCompassHeading || (event.alpha !== null ? 360 - event.alpha : null);
-    if (heading === null || isNaN(heading)) return;
-    const relativeAngle = (this.qiblaBearing - heading + 360) % 360;
-    document.getElementById('compassNeedle').style.transform = `rotate(${relativeAngle}deg)`;
+    let heading = null;
+    if (Number.isFinite(event.webkitCompassHeading)) {
+      heading = event.webkitCompassHeading;
+      this.orientationSource = 'absolute';
+    } else if (event.type === 'deviceorientationabsolute' || event.absolute === true) {
+      this.hasAbsoluteSensor = true;
+      if (Number.isFinite(event.alpha)) {
+        heading = 360 - event.alpha;
+        this.orientationSource = 'absolute';
+      }
+    } else if (event.type === 'deviceorientation' && !this.hasAbsoluteSensor && Number.isFinite(event.alpha)) {
+      heading = 360 - event.alpha;
+      this.orientationSource = 'relative';
+    }
+    if (heading === null || !Number.isFinite(heading)) return;
+
+    const target = (heading + 360) % 360;
+    if (this.heading === null) {
+      this.heading = target;
+    } else {
+      const shortestDelta = (target - this.heading + 540) % 360 - 180;
+      this.heading = (this.heading + shortestDelta * 0.22 + 360) % 360;
+    }
+    this.updateCompassDisplay();
   },
 
   async fetchWeather() {

@@ -5,6 +5,7 @@ const APP_CONFIG = {
   KAABA_LON: 39.826206,
 
   QURAN_CDN_BASE: 'https://cdn.jsdelivr.net/npm/quran-json@3.1.2/dist',
+  QURAN_META_API_BASE: 'https://api.alquran.cloud/v1/surah',
   WEATHER_API_BASE: 'https://api.open-meteo.com/v1/forecast',
   PRAYER_API_BASE: 'https://api.aladhan.com/v1/timings',
 
@@ -13,7 +14,9 @@ const APP_CONFIG = {
     BUDGET_LIMIT: 'mydaily_budget_limit',
     CACHE_DATA: 'mydaily_sheets_cache',
     SESSION_PIN: 'mydaily_session_pin',
-    PERSONAL_TRACKER: 'mydaily_personal_tracker_v1'
+    PERSONAL_TRACKER: 'mydaily_personal_tracker_v1',
+    QURAN_INDEX: 'mydaily_quran_index_v1',
+    QURAN_VERSE_META: 'mydaily_quran_verse_meta_v1'
   }
 };
 

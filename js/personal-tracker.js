@@ -225,7 +225,9 @@ const PersonalTrackerModule = {
     const target = Math.max(1, Number(entry.target) || Number(this.state.dhikr.target) || 33);
     const count = Math.max(0, Number(entry.count) || 0);
     this.state.dhikr.target = target;
-    document.getElementById('dhikrCount').textContent = String(count);
+    const countDisplay = document.getElementById('dhikrCount');
+    countDisplay.textContent = String(count).padStart(4, '0');
+    countDisplay.classList.toggle('compact', String(count).length > 4);
     document.getElementById('dhikrProgress').style.width = `${Math.min(100, Math.round(count / target * 100))}%`;
     document.getElementById('dhikrProgressLabel').textContent = `${count} dari ${target}`;
     const targetSelect = document.getElementById('dhikrTargetSelect');
@@ -387,16 +389,29 @@ const PersonalTrackerModule = {
     ['reading', 'murojaah'].forEach(kind => {
       const prefix = kind === 'reading' ? 'quranProgress' : 'murojaahProgress';
       const dateInput = document.getElementById(`${prefix}Date`);
+      const surahInput = document.getElementById(`${prefix}Surah`);
+      const ayatInput = document.getElementById(`${prefix}Ayat`);
+      const pageInput = document.getElementById(`${prefix}Page`);
       dateInput.value = getTodayISO();
       dateInput.addEventListener('change', () => this.fillProgressForm(kind));
+      surahInput.addEventListener('input', () => this.syncProgressSurah(kind, true));
+      ayatInput.addEventListener('input', () => this.updateProgressPosition(kind));
+      pageInput.addEventListener('input', () => {
+        pageInput.dataset.userEditedPage = pageInput.value ? 'true' : 'false';
+        if (!pageInput.value) this.updateProgressPosition(kind);
+      });
       const form = document.getElementById(kind === 'reading' ? 'formQuranProgress' : 'formMurojaahProgress');
       form.addEventListener('submit', event => {
         event.preventDefault();
         const date = dateInput.value;
+        const enteredSurah = surahInput.value.trim();
+        const surah = QuranModule.findSurah(enteredSurah);
         const entry = {
-          surah: document.getElementById(`${prefix}Surah`).value.trim(),
-          ayat: document.getElementById(`${prefix}Ayat`).value,
-          page: document.getElementById(`${prefix}Page`).value,
+          surah: surah ? `${surah.id}. ${surah.transliteration}` : enteredSurah,
+          surahId: surah ? surah.id : '',
+          ayat: ayatInput.value,
+          page: pageInput.value,
+          pageAuto: pageInput.dataset.userEditedPage !== 'true',
           juz: document.getElementById(`${prefix}Juz`).value,
           note: document.getElementById(`${prefix}Note`).value.trim()
         };
@@ -404,17 +419,36 @@ const PersonalTrackerModule = {
           showToast('Pilih tanggal yang valid untuk progres bacaan.');
           return;
         }
+        if (enteredSurah && !surah) {
+          showToast('Pilih surat dari daftar saran nomor/nama surat.');
+          surahInput.focus();
+          return;
+        }
+        if (entry.ayat && !surah) {
+          showToast('Pilih surat terlebih dahulu untuk memvalidasi nomor ayat.');
+          surahInput.focus();
+          return;
+        }
         if (!entry.surah && !entry.ayat && !entry.page && !entry.juz && !entry.note) {
           showToast('Isi setidaknya satu posisi atau catatan bacaan.');
           return;
         }
-        const ranges = [['ayat', 1, 286], ['page', 1, 604], ['juz', 1, 30]];
+        const ranges = [['page', 1, 604], ['juz', 1, 30]];
         for (const [field, min, max] of ranges) {
           if (entry[field] !== '' && (!Number.isInteger(Number(entry[field])) || Number(entry[field]) < min || Number(entry[field]) > max)) {
             showToast(`${field} harus berupa angka ${min}–${max}.`);
             return;
           }
           if (entry[field] !== '') entry[field] = Number(entry[field]);
+        }
+        if (entry.ayat !== '') {
+          const maxAyat = surah ? surah.total_verses : 0;
+          if (!Number.isInteger(Number(entry.ayat)) || Number(entry.ayat) < 1 || Number(entry.ayat) > maxAyat) {
+            showToast(`Nomor ayat harus berada pada rentang 1–${maxAyat || 'jumlah ayat surat'}.`);
+            ayatInput.focus();
+            return;
+          }
+          entry.ayat = Number(entry.ayat);
         }
         this.state.quran[kind][date] = entry;
         if (!this.save()) return;
@@ -431,11 +465,71 @@ const PersonalTrackerModule = {
     const records = this.state.quran[kind];
     const sourceDate = records[date] ? date : Object.keys(records).filter(key => key < date).sort().reverse()[0];
     const entry = sourceDate ? records[sourceDate] : {};
-    document.getElementById(`${prefix}Surah`).value = entry.surah || '';
+    const surah = QuranModule.findSurah(String(entry.surahId || entry.surah || ''));
+    document.getElementById(`${prefix}Surah`).value = surah
+      ? `${surah.id}. ${surah.transliteration}`
+      : (entry.surah || '');
     document.getElementById(`${prefix}Ayat`).value = entry.ayat || '';
-    document.getElementById(`${prefix}Page`).value = entry.page || '';
+    const pageInput = document.getElementById(`${prefix}Page`);
+    pageInput.value = entry.page || '';
+    pageInput.dataset.userEditedPage = entry.page && entry.pageAuto === false ? 'true' : 'false';
     document.getElementById(`${prefix}Juz`).value = entry.juz || '';
     document.getElementById(`${prefix}Note`).value = entry.note || '';
+    this.syncProgressSurah(kind, false);
+  },
+
+  syncProgressSurah(kind, userChanged) {
+    const prefix = kind === 'reading' ? 'quranProgress' : 'murojaahProgress';
+    const surahInput = document.getElementById(`${prefix}Surah`);
+    const ayatInput = document.getElementById(`${prefix}Ayat`);
+    const pageInput = document.getElementById(`${prefix}Page`);
+    const meta = document.getElementById(`${prefix}SurahMeta`);
+    const surah = QuranModule.findSurah(surahInput.value);
+    if (!surah) {
+      ayatInput.removeAttribute('max');
+      meta.textContent = surahInput.value
+        ? 'Pilih surat yang cocok dari saran daftar 114 surat.'
+        : 'Pilih surat untuk melihat jumlah ayat.';
+      return;
+    }
+
+    ayatInput.max = String(surah.total_verses);
+    meta.textContent = `Maks. ${surah.total_verses} ayat`;
+    if (userChanged) {
+      const currentAyat = Number(ayatInput.value);
+      if (!currentAyat || currentAyat > surah.total_verses || currentAyat < 1) ayatInput.value = '1';
+      pageInput.dataset.userEditedPage = 'false';
+      pageInput.value = '';
+    }
+    this.updateProgressPosition(kind);
+  },
+
+  async updateProgressPosition(kind) {
+    const prefix = kind === 'reading' ? 'quranProgress' : 'murojaahProgress';
+    const surahInput = document.getElementById(`${prefix}Surah`);
+    const ayatInput = document.getElementById(`${prefix}Ayat`);
+    const pageInput = document.getElementById(`${prefix}Page`);
+    const juzInput = document.getElementById(`${prefix}Juz`);
+    const meta = document.getElementById(`${prefix}SurahMeta`);
+    const surah = QuranModule.findSurah(surahInput.value);
+    const ayah = Number(ayatInput.value);
+    if (!surah || !Number.isInteger(ayah) || ayah < 1 || ayah > surah.total_verses) return;
+
+    const fallbackJuz = QuranModule.estimateJuz(surah.id, ayah);
+    const fallbackPage = QuranModule.estimatePage(surah.id, ayah);
+    juzInput.value = String(fallbackJuz);
+    if (pageInput.dataset.userEditedPage !== 'true') pageInput.value = String(fallbackPage);
+    meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${fallbackJuz} · Hal. ~${fallbackPage}`;
+
+    const metadata = await QuranModule.getVerseMetadata(surah.id);
+    if (surahInput.value !== `${surah.id}. ${surah.transliteration}` && QuranModule.findSurah(surahInput.value)?.id !== surah.id) return;
+    if (Number(ayatInput.value) !== ayah || !metadata || !metadata[ayah - 1]) return;
+    const position = metadata[ayah - 1];
+    if (Number.isInteger(position.juz) && position.juz >= 1 && position.juz <= 30) juzInput.value = String(position.juz);
+    if (pageInput.dataset.userEditedPage !== 'true' && Number.isInteger(position.page) && position.page >= 1 && position.page <= 604) {
+      pageInput.value = String(position.page);
+    }
+    meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${juzInput.value} · Hal. ${pageInput.value}`;
   },
 
   renderProgressHistory() {
