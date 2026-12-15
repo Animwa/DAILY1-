@@ -12,6 +12,12 @@
   --red: #b91c1c;
   --radius: 14px;
   --nav-h: 66px;
+  --app-max-width: 1200px;
+  --font-body: clamp(0.92rem, calc(0.9rem + 0.15vw), 1.05rem);
+  --font-caption: clamp(0.72rem, calc(0.68rem + 0.13vw), 0.86rem);
+  --font-control: clamp(0.86rem, calc(0.82rem + 0.18vw), 1rem);
+  --font-button: clamp(0.84rem, calc(0.8rem + 0.18vw), 0.98rem);
+  --font-heading: clamp(1rem, calc(0.96rem + 0.45vw), 1.4rem);
 }
 
 * {
@@ -28,11 +34,13 @@ body {
   line-height: 1.45;
   display: flex;
   justify-content: center;
+  overflow-x: clip;
 }
 
 .app-shell {
   width: 100%;
-  max-width: 480px;
+  max-width: var(--app-max-width);
+  min-width: 0;
   min-height: 100dvh;
   background: var(--bg);
   display: flex;
@@ -49,6 +57,7 @@ body {
   backdrop-filter: blur(8px);
   padding: 14px 16px 10px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   border-bottom: 1px solid var(--border);
@@ -68,7 +77,14 @@ body {
 
 .topbar-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.topbar > div:first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .icon-btn {
@@ -84,7 +100,9 @@ body {
 
 .viewport {
   flex: 1;
-  padding: 14px 16px calc(var(--nav-h) + 24px);
+  width: 100%;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 34px) clamp(14px, 2.4vw, 48px) calc(var(--nav-h) + 24px);
 }
 
 .tab-panel,
@@ -180,15 +198,21 @@ body {
 }
 
 .grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(10px, 1.1vw, 16px);
 }
 
 .grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(8px, 0.9vw, 14px);
+}
+
+.grid-2 > *,
+.grid-3 > * {
+  flex: 1 1 18rem;
+  min-width: 0;
 }
 
 .stack {
@@ -199,15 +223,17 @@ body {
 
 .sub-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   background: var(--surface-alt);
   padding: 4px;
   border-radius: 12px;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .sub-tab {
-  flex: 1;
+  flex: 1 1 9rem;
+  min-width: 0;
   min-height: 36px;
   border: none;
   background: transparent;
@@ -216,7 +242,7 @@ body {
   font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
   padding: 0 10px;
 }
 
@@ -462,15 +488,17 @@ body {
 
 .compass-readings {
   width: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(5px, 0.6vw, 10px);
   padding: 8px 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
 
 .compass-readings > div {
+  flex: 1 1 7rem;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -490,10 +518,15 @@ body {
 }
 
 .calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   text-align: center;
+}
+
+.calendar-grid > * {
+  flex: 0 0 calc(14.2857% - 3.43px);
+  min-width: 0;
 }
 
 .cal-day-head {
@@ -724,21 +757,24 @@ body {
 .tasbih-readout .progress-fill { background: #a5d569; }
 .tasbih-controls {
   width: 84%;
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
   text-align: left;
 }
+.tasbih-controls .field-label { flex: 0 0 auto; }
 .tasbih-controls .field-label { color: #cbd4ce; }
 .tasbih-controls .input {
+  flex: 1 1 8rem;
+  width: auto;
   min-height: 34px;
   background: #151a17;
   color: #edf3ee;
   border-color: #4a544e;
   font-size: 0.78rem;
 }
-.tasbih-controls input[type="number"] { grid-column: 1 / -1; }
+.tasbih-controls input[type="number"] { flex-basis: 100%; }
 .tasbih-button {
   width: 82px;
   height: 82px;
@@ -874,17 +910,19 @@ body {
   padding-top: 5px;
 }
 .murojaah-endpoint {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: start;
   font-size: 0.82rem;
 }
 .murojaah-endpoint-label {
+  flex: 0 0 58px;
   color: var(--text-muted);
   font-weight: 700;
 }
 .murojaah-endpoint-value {
+  flex: 1 1 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -967,17 +1005,21 @@ body {
 .bottom-nav {
   position: fixed;
   bottom: 0;
-  width: 100%;
-  max-width: 480px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, var(--app-max-width));
+  max-width: none;
   height: var(--nav-h);
   background: var(--surface);
   border-top: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   z-index: 30;
 }
 
 .nav-item {
+  flex: 1 1 0;
+  min-width: 0;
   border: none;
   background: none;
   display: flex;
@@ -1041,4 +1083,209 @@ body:not(.is-synced-admin) .admin-only-block,
 body:not(.is-synced-admin) [data-action="delete"],
 body:not(.is-synced-admin) [data-action="edit"] {
   display: none !important;
+}
+
+body {
+  font-size: var(--font-body);
+}
+
+.app-shell,
+.viewport,
+.tab-panel,
+.sub-panel,
+.card,
+.form-row {
+  min-width: 0;
+}
+
+.topbar {
+  gap: clamp(8px, 1.2vw, 18px);
+  padding: clamp(12px, 1.25vw, 20px) clamp(14px, 2.4vw, 48px);
+}
+
+.viewport {
+  padding-top: clamp(14px, 1.8vw, 30px);
+  padding-bottom: calc(var(--nav-h) + clamp(20px, 2vw, 34px));
+}
+
+.tab-panel,
+.sub-panel {
+  gap: clamp(12px, 1.15vw, 20px);
+}
+
+.card {
+  gap: clamp(8px, 0.75vw, 12px);
+  padding: clamp(14px, 1.35vw, 22px);
+  border-radius: clamp(12px, 1vw, 16px);
+}
+
+.card-header,
+.cycle-sync-row,
+.form-row {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.card-header > *,
+.cycle-sync-status {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cycle-sync-status {
+  flex: 1 1 14rem;
+}
+
+.cycle-sync-row .btn-secondary {
+  flex: 0 1 9rem;
+}
+
+.form-row > .input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.input,
+button,
+textarea,
+select {
+  max-width: 100%;
+}
+
+.topbar-date,
+.card-label,
+.group-heading,
+.card-sub,
+.field-label,
+.cycle-sync-status,
+.cycle-disclaimer,
+.recap-item,
+.latin-text,
+.date-preview,
+.toggle-row {
+  font-size: var(--font-caption);
+}
+
+.topbar-title {
+  font-size: clamp(1.05rem, calc(1rem + 0.4vw), 1.4rem);
+}
+
+.section-title {
+  font-size: var(--font-heading);
+}
+
+.group-heading {
+  font-size: clamp(0.9rem, calc(0.86rem + 0.28vw), 1.08rem);
+}
+
+.ibadah-session-group h3,
+.wellness-history-section h3 {
+  font-size: clamp(0.86rem, calc(0.82rem + 0.2vw), 0.98rem);
+}
+
+.metric-lg {
+  font-size: clamp(1.3rem, calc(1.18rem + 0.8vw), 1.9rem);
+}
+
+.metric-sm {
+  font-size: clamp(0.95rem, calc(0.9rem + 0.35vw), 1.1rem);
+}
+
+.badge {
+  max-width: 100%;
+  font-size: clamp(0.68rem, calc(0.64rem + 0.12vw), 0.78rem);
+  overflow-wrap: anywhere;
+}
+
+.input {
+  min-height: clamp(42px, 2.8vw, 48px);
+  font-size: var(--font-control);
+}
+
+.arabic-input {
+  font-size: clamp(1.05rem, calc(1rem + 0.3vw), 1.3rem);
+}
+
+.btn-primary,
+.btn-secondary {
+  min-height: clamp(42px, 2.8vw, 48px);
+  font-size: var(--font-button);
+}
+
+.icon-btn,
+.tasbih-reset {
+  font-size: clamp(0.92rem, calc(0.88rem + 0.2vw), 1.05rem);
+}
+
+.tasbih-button {
+  font-size: clamp(0.95rem, calc(0.9rem + 0.24vw), 1.1rem);
+}
+
+.btn-primary.sm,
+.btn-secondary.sm {
+  min-height: clamp(34px, 2.2vw, 38px);
+  font-size: clamp(0.74rem, calc(0.7rem + 0.1vw), 0.82rem);
+}
+
+.text-btn,
+.danger-btn,
+.edit-btn {
+  font-size: clamp(0.74rem, calc(0.7rem + 0.12vw), 0.84rem);
+}
+
+.sub-tab {
+  font-size: clamp(0.76rem, calc(0.72rem + 0.18vw), 0.9rem);
+}
+
+.arabic-text {
+  font-size: clamp(1.5rem, calc(1.38rem + 0.45vw), 1.9rem);
+}
+
+.arabic-text.sm {
+  font-size: clamp(1.25rem, calc(1.18rem + 0.28vw), 1.5rem);
+}
+
+.dhikr-count {
+  font-size: clamp(2.5rem, calc(2.2rem + 1.15vw), 3.8rem);
+}
+
+.dhikr-count.compact {
+  font-size: clamp(1.9rem, calc(1.7rem + 0.9vw), 2.8rem);
+}
+
+.lcd-ghost {
+  font-size: clamp(2.5rem, calc(2.2rem + 1.15vw), 3.8rem);
+}
+
+.nav-text {
+  font-size: clamp(0.62rem, calc(0.58rem + 0.1vw), 0.74rem);
+}
+
+.nav-icon {
+  font-size: clamp(1.05rem, calc(1rem + 0.18vw), 1.25rem);
+}
+
+.toast {
+  max-width: calc(100vw - 24px);
+  font-size: var(--font-caption);
+  overflow-wrap: anywhere;
+}
+
+.card-sub,
+.recap-item,
+.cycle-sync-status,
+.wellness-history-section p,
+.ibadah-session-label,
+.murojaah-endpoint-value,
+.murojaah-session-meta,
+.murojaah-session-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .cycle-sync-row .btn-secondary {
+    flex: 1 1 100%;
+  }
 }
