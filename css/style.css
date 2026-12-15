@@ -1311,3 +1311,86 @@ select {
     flex: 1 1 100%;
   }
 }
+
+/* Struktur kartu Doa agar kolom spreadsheet tersusun rapi & tidak luruh dalam 1 baris */
+.doa-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(8px, 0.8vw, 12px);
+  min-width: 0;
+}
+
+.doa-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.doa-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: clamp(0.96rem, calc(0.92rem + 0.25vw), 1.12rem);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.doa-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.doa-subnote {
+  font-weight: 600;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.doa-arabic {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  text-align: right;
+  direction: rtl;
+}
+
+.doa-arabic-line {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.doa-latin,
+.doa-meaning {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.doa-line-item {
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.doa-meaning {
+  color: var(--text);
+  line-height: 1.5;
+}
