@@ -64,6 +64,48 @@ function formatDateLongID(val) {
   }).format(date);
 }
 
+function updateDatePreview(input) {
+  if (!input || input.type !== 'date' || !input.id) return;
+  const preview = document.getElementById(`date-preview-${input.id}`);
+  if (!preview) return;
+  preview.textContent = input.value
+    ? formatDateLongID(input.value)
+    : 'Pilih tanggal untuk menampilkan nama hari.';
+}
+
+function initDatePreviews(root = document) {
+  root.querySelectorAll('input[type="date"]').forEach(input => {
+    if (!input.id) return;
+    let preview = document.getElementById(`date-preview-${input.id}`);
+    if (!preview) {
+      preview = document.createElement('small');
+      preview.id = `date-preview-${input.id}`;
+      preview.className = 'date-preview';
+      preview.setAttribute('aria-live', 'polite');
+      const anchor = input.closest('.form-row') || input;
+      anchor.insertAdjacentElement('afterend', preview);
+    }
+    updateDatePreview(input);
+  });
+
+  if (window.__datePreviewEventsBound) return;
+  window.__datePreviewEventsBound = true;
+  ['input', 'change'].forEach(eventName => {
+    document.addEventListener(eventName, event => {
+      if (event.target && event.target.matches('input[type="date"]')) {
+        updateDatePreview(event.target);
+      }
+    });
+  });
+  document.addEventListener('reset', event => {
+    window.setTimeout(() => {
+      if (event.target && typeof event.target.querySelectorAll === 'function') {
+        event.target.querySelectorAll('input[type="date"]').forEach(updateDatePreview);
+      }
+    }, 0);
+  });
+}
+
 function getApiUrl() {
   const saved = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.API_URL);
   if (saved) return saved;

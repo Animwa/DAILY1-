@@ -2,26 +2,43 @@ const PersonalTrackerModule = {
   state: {
     dhikr: { selected: 'subhanallah', custom: { latin: '', arabic: '', meaning: '' }, target: 33, haptic: false, days: {} },
     cycle: { startDate: '', cycleLength: 28, periodLength: 5, days: {}, private: false },
-    quran: { reading: {}, murojaah: {} },
+    ibadah: { reading: {}, murojaah: {} },
     wellness: { targetMl: 2000, days: {} }
   },
 
   init() {
     this.load();
+    this.renderCustomDhikrOptions();
     this.bindDhikr();
+    this.bindCustomDhikrAdmin();
     this.bindCycle();
-    this.bindProgress();
+    this.bindIbadahProgress();
     this.bindWellness();
     this.renderAll();
   },
 
   load() {
     try {
-      const raw = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.PERSONAL_TRACKER);
+      let raw = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.PERSONAL_TRACKER);
+      if (!raw) {
+        const legacyRaw = localStorage.getItem('mydaily_bacaan');
+        if (legacyRaw) {
+          const legacyData = JSON.parse(legacyRaw);
+          const legacyProgress = legacyData && (legacyData.ibadah || legacyData.bacaan || legacyData.quran)
+            ? (legacyData.ibadah || legacyData.bacaan || legacyData.quran)
+            : legacyData;
+          raw = JSON.stringify({ bacaan: legacyProgress });
+        }
+      }
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (!saved || typeof saved !== 'object') throw new Error('format data tidak valid');
       const validObject = value => value && typeof value === 'object' && !Array.isArray(value);
+      const legacyIbadah = validObject(saved.ibadah)
+        ? saved.ibadah
+        : (validObject(saved.bacaan) ? saved.bacaan : saved.quran);
+      const shouldMigrateIbadah = !validObject(saved.ibadah) &&
+        (validObject(saved.bacaan) || validObject(saved.quran));
       if (validObject(saved.dhikr)) {
         Object.assign(this.state.dhikr, saved.dhikr);
         if (!validObject(this.state.dhikr.days)) this.state.dhikr.days = {};
@@ -29,8 +46,12 @@ const PersonalTrackerModule = {
         ['latin', 'arabic', 'meaning'].forEach(key => {
           this.state.dhikr.custom[key] = String(this.state.dhikr.custom[key] || '');
         });
-        if (!['subhanallah', 'alhamdulillah', 'allahu-akbar', 'astaghfirullah', 'tahlil', 'custom'].includes(this.state.dhikr.selected)) {
+        const selectedDhikr = String(this.state.dhikr.selected || '');
+        if (!['subhanallah', 'alhamdulillah', 'allahu-akbar', 'astaghfirullah', 'tahlil', 'custom'].includes(selectedDhikr) &&
+            !/^shared-[\w-]{1,120}$/.test(selectedDhikr)) {
           this.state.dhikr.selected = 'subhanallah';
+        } else {
+          this.state.dhikr.selected = selectedDhikr;
         }
         const target = Number(this.state.dhikr.target);
         this.state.dhikr.target = Number.isInteger(target) && target >= 1 && target <= 100000 ? target : 33;
@@ -65,13 +86,13 @@ const PersonalTrackerModule = {
           if (!validObject(this.state.cycle.days[date])) delete this.state.cycle.days[date];
         });
       }
-      if (validObject(saved.quran)) {
-        Object.assign(this.state.quran, saved.quran);
-        if (!validObject(this.state.quran.reading)) this.state.quran.reading = {};
-        if (!validObject(this.state.quran.murojaah)) this.state.quran.murojaah = {};
+      if (validObject(legacyIbadah)) {
+        Object.assign(this.state.ibadah, legacyIbadah);
+        if (!validObject(this.state.ibadah.reading)) this.state.ibadah.reading = {};
+        if (!validObject(this.state.ibadah.murojaah)) this.state.ibadah.murojaah = {};
         ['reading', 'murojaah'].forEach(kind => {
-          Object.keys(this.state.quran[kind]).forEach(date => {
-            if (!validObject(this.state.quran[kind][date])) delete this.state.quran[kind][date];
+          Object.keys(this.state.ibadah[kind]).forEach(date => {
+            if (!validObject(this.state.ibadah[kind][date])) delete this.state.ibadah[kind][date];
           });
         });
       }
@@ -84,6 +105,7 @@ const PersonalTrackerModule = {
           if (!validObject(this.state.wellness.days[date])) delete this.state.wellness.days[date];
         });
       }
+      if (shouldMigrateIbadah) this.save();
     } catch (error) {
       showToast(`Data tracker lokal tidak dapat dibaca: ${error.message}`);
     }
@@ -100,11 +122,157 @@ const PersonalTrackerModule = {
   },
 
   renderAll() {
+    this.renderCustomDhikrOptions();
+    this.renderCustomDhikrList();
     this.renderDhikr();
     this.renderCycleSettings();
     this.renderCycleDate(TrackerKeuanganModule.selectedDate);
-    this.renderProgressHistory();
+    this.renderIbadahHistory();
     this.renderWellness();
+  },
+
+  renderCustomDhikrOptions() {
+    const select = document.getElementById('dhikrSelect');
+    if (!select) return;
+    select.querySelectorAll('option[data-shared-dhikr]').forEach(option => option.remove());
+    const entries = Array.isArray(SheetsAPI.state.DzikirCustom) ? SheetsAPI.state.DzikirCustom : [];
+    entries.forEach(entry => {
+      if (!entry || !entry.id) return;
+      const option = document.createElement('option');
+      option.value = `shared-${String(entry.id)}`;
+      option.dataset.sharedDhikr = 'true';
+      option.textContent = String(entry.nama || entry.latin || 'Dzikir bersama').slice(0, 120);
+      select.appendChild(option);
+    });
+    const selectedExists = Array.from(select.options).some(option => option.value === this.state.dhikr.selected);
+    if (!selectedExists) this.state.dhikr.selected = 'subhanallah';
+    select.value = this.state.dhikr.selected;
+  },
+
+  renderCustomDhikrList() {
+    const container = document.getElementById('customDhikrList');
+    if (!container) return;
+    const entries = Array.isArray(SheetsAPI.state.DzikirCustom) ? SheetsAPI.state.DzikirCustom : [];
+    container.innerHTML = '';
+    if (!entries.length) {
+      container.innerHTML = '<p class="empty-state">Belum ada dzikir bersama. Admin dapat menambahkannya setelah tersambung ke Sheets.</p>';
+      return;
+    }
+    entries.forEach(entry => {
+      const card = document.createElement('article');
+      card.className = 'recap-day-card';
+      const title = document.createElement('strong');
+      title.textContent = String(entry.nama || entry.latin || 'Dzikir');
+      card.appendChild(title);
+      if (entry.arab) {
+        const arab = document.createElement('p');
+        arab.className = 'arabic-text sm';
+        arab.dir = 'rtl';
+        arab.textContent = String(entry.arab);
+        card.appendChild(arab);
+      }
+      if (entry.latin && entry.latin !== entry.nama) {
+        const latin = document.createElement('p');
+        latin.className = 'latin-text';
+        latin.textContent = String(entry.latin);
+        card.appendChild(latin);
+      }
+      if (entry.arti) {
+        const meaning = document.createElement('p');
+        meaning.className = 'card-sub';
+        meaning.textContent = String(entry.arti);
+        card.appendChild(meaning);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'form-row admin-only-block';
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'edit-btn';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', () => this.editCustomDhikr(entry));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'danger-btn';
+      remove.textContent = 'Hapus';
+      remove.addEventListener('click', () => this.deleteCustomDhikr(entry));
+      actions.append(edit, remove);
+      card.appendChild(actions);
+      container.appendChild(card);
+    });
+  },
+
+  bindCustomDhikrAdmin() {
+    const form = document.getElementById('formCustomDhikr');
+    const resetForm = () => {
+      form.reset();
+      document.getElementById('customDhikrId').value = '';
+      document.getElementById('customDhikrFormTitle').textContent = 'Tambah dzikir bersama';
+      document.getElementById('btnSubmitCustomDhikr').textContent = 'Simpan dzikir';
+      document.getElementById('btnCancelCustomDhikr').classList.add('hidden');
+    };
+    document.getElementById('btnCancelCustomDhikr').addEventListener('click', resetForm);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const payload = {
+        nama: document.getElementById('customDhikrName').value.trim(),
+        latin: document.getElementById('customDhikrLatin').value.trim(),
+        arab: document.getElementById('customDhikrArabic').value.trim(),
+        arti: document.getElementById('customDhikrMeaning').value.trim()
+      };
+      const fields = [payload.nama, payload.latin, payload.arab, payload.arti];
+      if (!payload.nama || !payload.arti ||
+          fields.some(value => value.length > 300 || /^[=+\-@\t\r]/.test(value))) {
+        showToast('Nama dan arti wajib diisi; teks tidak boleh diawali karakter formula.');
+        return;
+      }
+      if (payload.nama.length > 120 || payload.latin.length > 120 || payload.arab.length > 300 || payload.arti.length > 300) {
+        showToast('Nama/Latin maksimal 120 karakter; teks Arab dan arti maksimal 300 karakter.');
+        return;
+      }
+      const id = document.getElementById('customDhikrId').value;
+      const action = id ? 'update' : 'create';
+      const result = await SheetsAPI.mutate('DzikirCustom', action, payload, id || null);
+      if (!result || !result.ok) return;
+      const rows = SheetsAPI.state.DzikirCustom || [];
+      if (action === 'create') {
+        rows.push({ ...payload, id: result.id, created_at: new Date().toISOString() });
+      } else {
+        const index = rows.findIndex(row => String(row.id) === String(id));
+        if (index >= 0) rows[index] = { ...rows[index], ...payload };
+      }
+      SheetsAPI.state.DzikirCustom = rows;
+      SheetsAPI.saveCache();
+      resetForm();
+      this.renderAll();
+      await SheetsAPI.syncAll();
+      this.renderAll();
+    });
+  },
+
+  editCustomDhikr(entry) {
+    document.getElementById('customDhikrId').value = String(entry.id);
+    document.getElementById('customDhikrName').value = String(entry.nama || entry.latin || '');
+    document.getElementById('customDhikrLatin').value = String(entry.latin || '');
+    document.getElementById('customDhikrArabic').value = String(entry.arab || '');
+    document.getElementById('customDhikrMeaning').value = String(entry.arti || '');
+    document.getElementById('customDhikrFormTitle').textContent = 'Edit dzikir bersama';
+    document.getElementById('btnSubmitCustomDhikr').textContent = 'Perbarui dzikir';
+    document.getElementById('btnCancelCustomDhikr').classList.remove('hidden');
+    document.getElementById('customDhikrName').focus();
+  },
+
+  async deleteCustomDhikr(entry) {
+    if (!window.confirm(`Hapus dzikir "${entry.nama || entry.latin || 'Dzikir'}" dari daftar bersama?`)) return;
+    const result = await SheetsAPI.mutate('DzikirCustom', 'delete', {}, entry.id);
+    if (!result || !result.ok) return;
+    SheetsAPI.state.DzikirCustom = (SheetsAPI.state.DzikirCustom || [])
+      .filter(row => String(row.id) !== String(entry.id));
+    if (this.state.dhikr.selected === `shared-${entry.id}`) this.state.dhikr.selected = 'subhanallah';
+    SheetsAPI.saveCache();
+    this.save();
+    this.renderAll();
+    await SheetsAPI.syncAll();
+    this.renderAll();
   },
 
   getDhikrInfo() {
@@ -121,6 +289,18 @@ const PersonalTrackerModule = {
         arabic: this.state.dhikr.custom.arabic.trim(),
         meaning: this.state.dhikr.custom.meaning.trim()
       };
+    }
+    if (String(this.state.dhikr.selected).startsWith('shared-')) {
+      const id = this.state.dhikr.selected.slice('shared-'.length);
+      const entry = (SheetsAPI.state.DzikirCustom || []).find(item => String(item.id) === id);
+      if (entry) {
+        return {
+          latin: String(entry.latin || entry.nama || 'Dzikir bersama'),
+          arabic: String(entry.arab || ''),
+          meaning: String(entry.arti || '')
+        };
+      }
+      return { latin: 'Dzikir bersama (tidak tersedia)', arabic: '', meaning: '' };
     }
     return items[this.state.dhikr.selected] || items.subhanallah;
   },
@@ -354,6 +534,7 @@ const PersonalTrackerModule = {
 
   renderCycleDate(date) {
     const day = this.state.cycle.days[date] || {};
+    document.getElementById('cycleSelectedDateLabel').textContent = formatDateLongID(date);
     const status = document.getElementById('cycleStatus');
     const symptoms = document.getElementById('cycleSymptoms');
     if (status) status.value = day.status || '';
@@ -385,22 +566,22 @@ const PersonalTrackerModule = {
     return '';
   },
 
-  bindProgress() {
+  bindIbadahProgress() {
     ['reading', 'murojaah'].forEach(kind => {
-      const prefix = kind === 'reading' ? 'quranProgress' : 'murojaahProgress';
+      const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
       const dateInput = document.getElementById(`${prefix}Date`);
       const surahInput = document.getElementById(`${prefix}Surah`);
       const ayatInput = document.getElementById(`${prefix}Ayat`);
       const pageInput = document.getElementById(`${prefix}Page`);
       dateInput.value = getTodayISO();
-      dateInput.addEventListener('change', () => this.fillProgressForm(kind));
-      surahInput.addEventListener('input', () => this.syncProgressSurah(kind, true));
-      ayatInput.addEventListener('input', () => this.updateProgressPosition(kind));
+      dateInput.addEventListener('change', () => this.fillIbadahForm(kind));
+      surahInput.addEventListener('input', () => this.syncIbadahSurah(kind, true));
+      ayatInput.addEventListener('input', () => this.updateIbadahPosition(kind));
       pageInput.addEventListener('input', () => {
         pageInput.dataset.userEditedPage = pageInput.value ? 'true' : 'false';
-        if (!pageInput.value) this.updateProgressPosition(kind);
+        if (!pageInput.value) this.updateIbadahPosition(kind);
       });
-      const form = document.getElementById(kind === 'reading' ? 'formQuranProgress' : 'formMurojaahProgress');
+      const form = document.getElementById(kind === 'reading' ? 'formIbadahReading' : 'formIbadahMurojaah');
       form.addEventListener('submit', event => {
         event.preventDefault();
         const date = dateInput.value;
@@ -450,19 +631,19 @@ const PersonalTrackerModule = {
           }
           entry.ayat = Number(entry.ayat);
         }
-        this.state.quran[kind][date] = entry;
+        this.state.ibadah[kind][date] = entry;
         if (!this.save()) return;
-        this.renderProgressHistory();
-        showToast('Progres bacaan disimpan di perangkat ini.');
+        this.renderIbadahHistory();
+        showToast('Catatan ibadah disimpan di perangkat ini.');
       });
-      this.fillProgressForm(kind);
+      this.fillIbadahForm(kind);
     });
   },
 
-  fillProgressForm(kind) {
-    const prefix = kind === 'reading' ? 'quranProgress' : 'murojaahProgress';
+  fillIbadahForm(kind) {
+    const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
     const date = document.getElementById(`${prefix}Date`).value || getTodayISO();
-    const records = this.state.quran[kind];
+    const records = this.state.ibadah[kind];
     const sourceDate = records[date] ? date : Object.keys(records).filter(key => key < date).sort().reverse()[0];
     const entry = sourceDate ? records[sourceDate] : {};
     const surah = QuranModule.findSurah(String(entry.surahId || entry.surah || ''));
@@ -472,14 +653,14 @@ const PersonalTrackerModule = {
     document.getElementById(`${prefix}Ayat`).value = entry.ayat || '';
     const pageInput = document.getElementById(`${prefix}Page`);
     pageInput.value = entry.page || '';
-    pageInput.dataset.userEditedPage = entry.page && entry.pageAuto === false ? 'true' : 'false';
+    pageInput.dataset.userEditedPage = entry.page && entry.pageAuto !== true ? 'true' : 'false';
     document.getElementById(`${prefix}Juz`).value = entry.juz || '';
     document.getElementById(`${prefix}Note`).value = entry.note || '';
-    this.syncProgressSurah(kind, false);
+    this.syncIbadahSurah(kind, false);
   },
 
-  syncProgressSurah(kind, userChanged) {
-    const prefix = kind === 'reading' ? 'quranProgress' : 'murojaahProgress';
+  syncIbadahSurah(kind, userChanged) {
+    const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
     const surahInput = document.getElementById(`${prefix}Surah`);
     const ayatInput = document.getElementById(`${prefix}Ayat`);
     const pageInput = document.getElementById(`${prefix}Page`);
@@ -501,11 +682,11 @@ const PersonalTrackerModule = {
       pageInput.dataset.userEditedPage = 'false';
       pageInput.value = '';
     }
-    this.updateProgressPosition(kind);
+    this.updateIbadahPosition(kind);
   },
 
-  async updateProgressPosition(kind) {
-    const prefix = kind === 'reading' ? 'quranProgress' : 'murojaahProgress';
+  async updateIbadahPosition(kind) {
+    const prefix = kind === 'reading' ? 'ibadahReading' : 'ibadahMurojaah';
     const surahInput = document.getElementById(`${prefix}Surah`);
     const ayatInput = document.getElementById(`${prefix}Ayat`);
     const pageInput = document.getElementById(`${prefix}Page`);
@@ -532,12 +713,12 @@ const PersonalTrackerModule = {
     meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${juzInput.value} · Hal. ${pageInput.value}`;
   },
 
-  renderProgressHistory() {
-    const container = document.getElementById('quranProgressHistory');
+  renderIbadahHistory() {
+    const container = document.getElementById('ibadahProgressHistory');
     const entries = [];
     ['reading', 'murojaah'].forEach(kind => {
-      Object.keys(this.state.quran[kind]).forEach(date => {
-        entries.push({ kind, date, data: this.state.quran[kind][date] });
+      Object.keys(this.state.ibadah[kind]).forEach(date => {
+        entries.push({ kind, date, data: this.state.ibadah[kind][date] });
       });
     });
     entries.sort((a, b) => b.date.localeCompare(a.date));
@@ -550,7 +731,7 @@ const PersonalTrackerModule = {
       const card = document.createElement('div');
       card.className = 'recap-day-card';
       const title = document.createElement('strong');
-      title.textContent = `${formatDateLongID(entry.date)} · ${entry.kind === 'reading' ? "Membaca Al-Qur'an" : "Muroja'ah"}`;
+      title.textContent = `${formatDateLongID(entry.date)} · ${entry.kind === 'reading' ? "Ibadah: Membaca Al-Qur'an" : "Ibadah: Muroja'ah"}`;
       const details = [];
       if (entry.data.surah) details.push(entry.data.surah);
       if (entry.data.ayat) details.push(`ayat ${entry.data.ayat}`);

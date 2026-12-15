@@ -742,8 +742,8 @@ body {
 
 .cycle-card .form-row,
 #formWellness .form-row,
-#formQuranProgress .form-row,
-#formMurojaahProgress .form-row {
+#formIbadahReading .form-row,
+#formIbadahMurojaah .form-row {
   min-width: 0;
 }
 
@@ -752,8 +752,8 @@ body {
   .cycle-card .form-row { align-items: stretch; flex-direction: column; }
   .cycle-card .form-row .field-label { white-space: normal !important; }
   .dhikr-actions { flex-direction: column; }
-  #formQuranProgress .form-row,
-  #formMurojaahProgress .form-row { flex-direction: column; }
+  #formIbadahReading .form-row,
+  #formIbadahMurojaah .form-row { flex-direction: column; }
 }
 
 .progress-track {
@@ -871,6 +871,14 @@ body {
 .modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .modal-box { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .field-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
+.nowrap { white-space: nowrap; }
+.date-preview {
+  display: block;
+  margin-top: -3px;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
 
 /* Sembunyikan kontrol khusus admin bila belum tersinkronisasi ke Google Sheets & mode admin aktif */
 body:not(.is-synced-admin) .danger-btn,

@@ -3,6 +3,7 @@
  * - doGet: Baca data tanpa PIN
  * - doPost:
  *   * Mutasi data wajib verifikasi SHA-256 PIN, kecuali create pada Doa/Kalender/Target/Keuangan/Catatan dan toggle HabitLog
+ *   * DzikirCustom hanya dapat dikelola Admin dengan PIN
  *   * Aksi khusus viewer 'toggle_habit_log' pada sheet 'HabitLog' diizinkan tanpa PIN admin
  * - initSheets / setupSheets_: Membuat tab & header sesuai ALLOWED_SHEETS
  */
@@ -14,7 +15,8 @@ const ALLOWED_SHEETS = {
   HabitLog: ['id', 'habit_id', 'tanggal', 'status', 'catatan_viewer'],
   Target: ['id', 'judul', 'kategori', 'progres', 'status', 'tenggat'],
   Keuangan: ['id', 'tanggal', 'jenis', 'kategori', 'nominal', 'keterangan'],
-  Catatan: ['id', 'tipe', 'judul', 'isi', 'status', 'created_at']
+  Catatan: ['id', 'tipe', 'judul', 'isi', 'status', 'created_at'],
+  DzikirCustom: ['id', 'nama', 'latin', 'arab', 'arti', 'created_at']
 };
 
 function sha256Hex_(input) {
@@ -273,6 +275,19 @@ function doPost(e) {
     const providedPin = body.pin !== undefined ? body.pin : (body.payload && body.payload.pin);
     if (!publicCreate && !isWriteAuthorized_(providedPin)) {
       return jsonResponse_({ ok: false, error: 'PIN salah atau belum diisi untuk mengubah data.' });
+    }
+
+    if (sheetName === 'DzikirCustom' && (action === 'create' || action === 'update')) {
+      const custom = payload || {};
+      if (!String(custom.nama || '').trim() || !String(custom.arti || '').trim()) {
+        return jsonResponse_({ ok: false, error: 'Nama dzikir dan arti wajib diisi.' });
+      }
+      if (String(custom.nama).length > 120 ||
+          String(custom.latin || '').length > 120 ||
+          String(custom.arab || '').length > 300 ||
+          String(custom.arti).length > 300) {
+        return jsonResponse_({ ok: false, error: 'Batas karakter dzikir terlampaui.' });
+      }
     }
 
     const headers = ALLOWED_SHEETS[sheetName];

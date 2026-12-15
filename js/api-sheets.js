@@ -8,7 +8,8 @@ const SheetsAPI = {
     HabitLog: [],
     Target: [],
     Keuangan: [],
-    Catatan: []
+    Catatan: [],
+    DzikirCustom: []
   },
 
   loadCache() {
@@ -23,14 +24,23 @@ const SheetsAPI = {
           HabitLog: Array.isArray(parsed.HabitLog) ? parsed.HabitLog : [],
           Target: Array.isArray(parsed.Target) ? parsed.Target : [],
           Keuangan: Array.isArray(parsed.Keuangan) ? parsed.Keuangan : [],
-          Catatan: Array.isArray(parsed.Catatan) ? parsed.Catatan : []
+          Catatan: Array.isArray(parsed.Catatan) ? parsed.Catatan : [],
+          DzikirCustom: Array.isArray(parsed.DzikirCustom) ? parsed.DzikirCustom : []
         };
       }
-    } catch (_) {}
+    } catch (error) {
+      showToast(`Cache lokal tidak dapat dibaca: ${error.message}`);
+    }
   },
 
   saveCache() {
-    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.CACHE_DATA, JSON.stringify(this.state));
+    try {
+      localStorage.setItem(APP_CONFIG.STORAGE_KEYS.CACHE_DATA, JSON.stringify(this.state));
+      return true;
+    } catch (error) {
+      showToast(`Cache lokal tidak dapat disimpan: ${error.message}`);
+      return false;
+    }
   },
 
   // Baca data: tanpa PIN
@@ -57,6 +67,7 @@ const SheetsAPI = {
       }
 
       const incoming = json.data || {};
+      const cachedCustomDhikr = this.state.DzikirCustom || [];
       this.state = {
         Doa: Array.isArray(incoming.Doa) ? incoming.Doa : [],
         Kalender: Array.isArray(incoming.Kalender) ? incoming.Kalender : [],
@@ -64,7 +75,8 @@ const SheetsAPI = {
         HabitLog: Array.isArray(incoming.HabitLog) ? incoming.HabitLog : [],
         Target: Array.isArray(incoming.Target) ? incoming.Target : [],
         Keuangan: Array.isArray(incoming.Keuangan) ? incoming.Keuangan : [],
-        Catatan: Array.isArray(incoming.Catatan) ? incoming.Catatan : []
+        Catatan: Array.isArray(incoming.Catatan) ? incoming.Catatan : [],
+        DzikirCustom: Array.isArray(incoming.DzikirCustom) ? incoming.DzikirCustom : cachedCustomDhikr
       };
       this.saveCache();
       this.isSynced = true;

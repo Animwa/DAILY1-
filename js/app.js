@@ -1,8 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
-  const dateFmt = new Intl.DateTimeFormat('id-ID', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-  });
-  document.getElementById('headerDate').textContent = dateFmt.format(new Date());
+  document.getElementById('headerDate').textContent = formatDateLongID(getTodayISO());
 
   // Navigasi Bottom Tab Bar
   const navItems = document.querySelectorAll('.nav-item');
@@ -175,6 +172,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   QuranModule.init();
   KiblatCuacaModule.init();
+  initDatePreviews();
 
   updateAdminUiState();
 

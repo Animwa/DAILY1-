@@ -92,7 +92,8 @@
       <!-- TAB 2: IBADAH -->
       <section id="tab-ibadah" class="tab-panel">
         <div class="sub-nav" role="tablist">
-          <button type="button" class="sub-tab active" data-sub="ibadah-quran">Al-Qur'an</button>
+          <button type="button" class="sub-tab active" data-sub="ibadah-quran">Baca Al-Qur'an</button>
+          <button type="button" class="sub-tab" data-sub="ibadah-progres">Progres & Muroja'ah</button>
           <button type="button" class="sub-tab" data-sub="ibadah-dzikir">Dzikir</button>
           <button type="button" class="sub-tab" data-sub="ibadah-doa">Doa Saya</button>
           <button type="button" class="sub-tab" data-sub="ibadah-kiblat">Kiblat & Sholat</button>
@@ -108,6 +109,43 @@
             <p class="card-sub" id="quranIndexStatus">Memuat daftar surat...</p>
           </div>
           <div id="quranContainer" class="stack"></div>
+        </div>
+
+        <div id="ibadah-progres" class="sub-panel">
+          <p class="card-sub">Catatan ibadah disimpan lokal per tanggal. Form baru mengisi posisi terakhir agar mudah melanjutkan.</p>
+          <form id="formIbadahReading" class="card">
+            <h2 class="section-title">Membaca Al-Qur'an</h2>
+            <label class="field-label" for="ibadahReadingDate">Tanggal catatan</label>
+            <input id="ibadahReadingDate" class="input" type="date" required />
+            <input id="ibadahReadingSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
+            <small class="card-sub" id="ibadahReadingSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
+            <div class="form-row">
+              <input id="ibadahReadingAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
+              <input id="ibadahReadingPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
+              <input id="ibadahReadingJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
+            </div>
+            <textarea id="ibadahReadingNote" class="input" rows="2" maxlength="500" placeholder="Catatan bacaan (opsional)"></textarea>
+            <button type="submit" class="btn-primary">Simpan progres bacaan</button>
+          </form>
+          <form id="formIbadahMurojaah" class="card">
+            <h2 class="section-title">Muroja'ah</h2>
+            <label class="field-label" for="ibadahMurojaahDate">Tanggal catatan</label>
+            <input id="ibadahMurojaahDate" class="input" type="date" required />
+            <input id="ibadahMurojaahSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
+            <small class="card-sub" id="ibadahMurojaahSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
+            <div class="form-row">
+              <input id="ibadahMurojaahAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
+              <input id="ibadahMurojaahPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
+              <input id="ibadahMurojaahJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
+            </div>
+            <textarea id="ibadahMurojaahNote" class="input" rows="2" maxlength="500" placeholder="Catatan muroja'ah terakhir"></textarea>
+            <button type="submit" class="btn-primary">Simpan progres muroja'ah</button>
+          </form>
+          <datalist id="quranSurahOptions"></datalist>
+          <div class="card">
+            <h2 class="section-title">Riwayat ibadah & progres Al-Qur'an</h2>
+            <div id="ibadahProgressHistory" class="stack"></div>
+          </div>
         </div>
 
         <div id="ibadah-dzikir" class="sub-panel">
@@ -159,6 +197,22 @@
             </div>
             <label class="toggle-row"><input type="checkbox" id="dhikrHaptic" /> Getar saat menghitung (jika didukung)</label>
           </article>
+          <form id="formCustomDhikr" class="card admin-only-block">
+            <div class="card-header">
+              <h2 class="section-title" id="customDhikrFormTitle">Tambah dzikir bersama</h2>
+              <button type="button" class="text-btn hidden" id="btnCancelCustomDhikr">Batal edit</button>
+            </div>
+            <input id="customDhikrId" type="hidden" />
+            <input id="customDhikrName" class="input" type="text" maxlength="120" placeholder="Nama dzikir" required />
+            <input id="customDhikrLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / transliterasi" />
+            <input id="customDhikrArabic" class="input arabic-input" type="text" dir="rtl" maxlength="300" placeholder="Teks Arab (opsional)" />
+            <textarea id="customDhikrMeaning" class="input" rows="2" maxlength="300" placeholder="Arti ringkas" required></textarea>
+            <button type="submit" class="btn-primary" id="btnSubmitCustomDhikr">Simpan dzikir</button>
+          </form>
+          <div class="card">
+            <h2 class="section-title">Dzikir pilihan bersama</h2>
+            <div id="customDhikrList" class="stack"></div>
+          </div>
           <article class="card">
             <h2 class="section-title">Riwayat dzikir harian</h2>
             <div id="dhikrHistory" class="stack"></div>
@@ -247,7 +301,6 @@
         <div class="sub-nav">
           <button type="button" class="sub-tab active" data-sub="tr-kalender">Kalender</button>
           <button type="button" class="sub-tab" data-sub="tr-habit">Habit</button>
-          <button type="button" class="sub-tab" data-sub="tr-bacaan">Bacaan</button>
           <button type="button" class="sub-tab" data-sub="tr-sehat">Hidup Sehat</button>
           <button type="button" class="sub-tab" data-sub="tr-target">Target</button>
         </div>
@@ -289,6 +342,7 @@
               </form>
               <form id="formCycleDay" class="stack cycle-day-form">
                 <h3 class="section-title">Catatan tanggal terpilih</h3>
+                <p class="badge" id="cycleSelectedDateLabel"></p>
                 <label class="field-label" for="cycleStatus">Status</label>
                 <select id="cycleStatus" class="input">
                   <option value="">Tidak ada catatan</option>
@@ -310,43 +364,6 @@
             <button type="submit" class="btn-primary">Simpan Agenda Tanggal</button>
           </form>
           <div id="calendarNotesList" class="stack"></div>
-        </div>
-
-        <div id="tr-bacaan" class="sub-panel">
-          <p class="card-sub">Catatan disimpan lokal per tanggal. Form baru mengisi posisi terakhir agar mudah melanjutkan.</p>
-          <form id="formQuranProgress" class="card">
-            <h2 class="section-title">Membaca Al-Qur'an</h2>
-            <label class="field-label" for="quranProgressDate">Tanggal catatan</label>
-            <input id="quranProgressDate" class="input" type="date" required />
-            <input id="quranProgressSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
-            <small class="card-sub" id="quranProgressSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
-            <div class="form-row">
-              <input id="quranProgressAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
-              <input id="quranProgressPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
-              <input id="quranProgressJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
-            </div>
-            <textarea id="quranProgressNote" class="input" rows="2" maxlength="500" placeholder="Catatan bacaan (opsional)"></textarea>
-            <button type="submit" class="btn-primary">Simpan progres bacaan</button>
-          </form>
-          <form id="formMurojaahProgress" class="card">
-            <h2 class="section-title">Muroja'ah</h2>
-            <label class="field-label" for="murojaahProgressDate">Tanggal catatan</label>
-            <input id="murojaahProgressDate" class="input" type="date" required />
-            <input id="murojaahProgressSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
-            <small class="card-sub" id="murojaahProgressSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
-            <div class="form-row">
-              <input id="murojaahProgressAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
-              <input id="murojaahProgressPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
-              <input id="murojaahProgressJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
-            </div>
-            <textarea id="murojaahProgressNote" class="input" rows="2" maxlength="500" placeholder="Catatan muroja'ah terakhir"></textarea>
-            <button type="submit" class="btn-primary">Simpan progres muroja'ah</button>
-          </form>
-          <datalist id="quranSurahOptions"></datalist>
-          <div class="card">
-            <h2 class="section-title">Riwayat progres bacaan</h2>
-            <div id="quranProgressHistory" class="stack"></div>
-          </div>
         </div>
 
         <div id="tr-sehat" class="sub-panel">
@@ -410,7 +427,7 @@
               <span class="badge" id="habitConsistencyBadge">0% Selesai</span>
             </div>
             <div class="form-row">
-              <label for="habitDatePicker" class="field-label" style="white-space: nowrap;">Tanggal:</label>
+              <label for="habitDatePicker" class="field-label nowrap">Tanggal:</label>
               <input type="date" id="habitDatePicker" class="input" />
             </div>
             <p class="card-sub">Centang kegiatan yang sudah dilakukan dan isi catatan pelaksanaan harian.</p>
@@ -425,7 +442,7 @@
               <span class="badge" id="habitMonthlyPctBadge">0%</span>
             </div>
             <div class="form-row">
-              <label for="habitMonthPicker" class="field-label" style="white-space: nowrap;">Bulan:</label>
+              <label for="habitMonthPicker" class="field-label nowrap">Bulan:</label>
               <input type="month" id="habitMonthPicker" class="input" />
             </div>
             <div class="progress-track"><div class="progress-fill" id="habitMonthlyBar"></div></div>
@@ -440,7 +457,7 @@
             <h2 class="section-title">Tambah Target</h2>
             <input type="text" id="targetJudul" class="input" placeholder="Nama target (misal: Selesaikan Bab 3 Skripsi)" required />
             <div class="form-row">
-              <label for="targetTenggat" class="field-label" style="white-space: nowrap;">Tanggal Target:</label>
+              <label for="targetTenggat" class="field-label nowrap">Tanggal Target:</label>
               <input type="date" id="targetTenggat" class="input" required />
             </div>
             <button type="submit" class="btn-primary">Simpan Target</button>

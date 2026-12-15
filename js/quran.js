@@ -37,7 +37,7 @@ const QURAN_JUZ_STARTS = [
 
 const QuranModule = {
   showLatin: true,
-  chaptersCache: [],
+  chaptersCache: QURAN_SURAH_FALLBACK,
   verseMetadataCache: {},
   verseMetadataRequests: {},
 
