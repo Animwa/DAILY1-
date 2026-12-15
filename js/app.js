@@ -1,6 +1,16 @@
 document.addEventListener('DOMContentLoaded', async () => {
   registerServiceWorker();
   document.getElementById('headerDate').textContent = formatDateLongID(getTodayISO());
+  const topbar = document.querySelector('.topbar');
+  const updateTopbarHeight = () => {
+    document.documentElement.style.setProperty('--topbar-height', `${topbar.getBoundingClientRect().height}px`);
+  };
+  updateTopbarHeight();
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(updateTopbarHeight).observe(topbar);
+  } else {
+    window.addEventListener('resize', updateTopbarHeight);
+  }
 
   // Navigasi Bottom Tab Bar
   const navItems = document.querySelectorAll('.nav-item');

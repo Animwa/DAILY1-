@@ -27,20 +27,23 @@ const DoaCustomModule = {
 
   render() {
     const container = document.getElementById('doaListContainer');
-    const keyword = document.getElementById('doaSearchInput').value.toLowerCase().trim();
-    const cat = document.getElementById('doaCategoryFilter').value;
+    const keyword = document.getElementById('doaSearchInput').value.toLocaleLowerCase().trim();
+    const categoryFilter = document.getElementById('doaCategoryFilter');
+    this.renderCategoryOptions();
+    const cat = categoryFilter.value;
 
     const list = (SheetsAPI.state.Doa || []).filter(item => {
-      const matchCat = cat === 'ALL' || item.kategori === cat;
-      const matchKey = !keyword ||
-        String(item.judul).toLowerCase().includes(keyword) ||
-        String(item.arti).toLowerCase().includes(keyword);
+      const matchCat = cat === 'ALL' || String(item.kategori || '').trim() === cat;
+      const searchableText = [item.judul, item.arti, item.arab, item.latin, item.kategori]
+        .map(value => String(value || '').toLocaleLowerCase())
+        .join(' ');
+      const matchKey = !keyword || searchableText.includes(keyword);
       return matchCat && matchKey;
     });
 
     container.innerHTML = '';
     if (list.length === 0) {
-      container.innerHTML = '<p class="empty-state">Belum ada doa pribadi. Klik "+ Tambah Doa" untuk menyimpan ke Google Sheets.</p>';
+      container.innerHTML = '<p class="empty-state">Tidak ada doa yang cocok. Ubah kata pencarian atau kategori.</p>';
       return;
     }
 
@@ -90,5 +93,23 @@ const DoaCustomModule = {
       card.append(header, arab, latin, arti);
       container.appendChild(card);
     });
+  },
+
+  renderCategoryOptions() {
+    const filter = document.getElementById('doaCategoryFilter');
+    const selected = filter.value || 'ALL';
+    filter.querySelectorAll('option[data-admin-category]').forEach(option => option.remove());
+    const existing = new Set(Array.from(filter.options, option => option.value));
+    (SheetsAPI.state.Doa || []).forEach(item => {
+      const category = String(item.kategori || '').trim();
+      if (!category || existing.has(category)) return;
+      const option = document.createElement('option');
+      option.value = category;
+      option.textContent = category;
+      option.dataset.adminCategory = 'true';
+      filter.appendChild(option);
+      existing.add(category);
+    });
+    filter.value = existing.has(selected) ? selected : 'ALL';
   }
 };

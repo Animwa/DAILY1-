@@ -37,6 +37,7 @@ const QURAN_JUZ_STARTS = [
 
 const QuranModule = {
   showLatin: true,
+  showTranslation: true,
   chaptersCache: QURAN_SURAH_FALLBACK,
   verseMetadataCache: {},
   verseMetadataRequests: {},
@@ -44,6 +45,7 @@ const QuranModule = {
   async init() {
     const select = document.getElementById('quranSurahSelect');
     const toggleBtn = document.getElementById('btnToggleLatin');
+    const translationToggleBtn = document.getElementById('btnToggleTranslation');
     this.chaptersCache = this.readCachedIndex() || QURAN_SURAH_FALLBACK;
     this.renderChapterOptions(select);
     document.getElementById('quranIndexStatus').textContent =
@@ -52,8 +54,18 @@ const QuranModule = {
     toggleBtn.addEventListener('click', () => {
       this.showLatin = !this.showLatin;
       toggleBtn.textContent = `Latin: ${this.showLatin ? 'On' : 'Off'}`;
-      document.querySelectorAll('.latin-text').forEach(el => {
+      toggleBtn.setAttribute('aria-pressed', String(this.showLatin));
+      document.querySelectorAll('#quranContainer .latin-text').forEach(el => {
         el.classList.toggle('hidden', !this.showLatin);
+      });
+    });
+
+    translationToggleBtn.addEventListener('click', () => {
+      this.showTranslation = !this.showTranslation;
+      translationToggleBtn.textContent = `Terjemahan: ${this.showTranslation ? 'On' : 'Off'}`;
+      translationToggleBtn.setAttribute('aria-pressed', String(this.showTranslation));
+      document.querySelectorAll('.quran-translation').forEach(el => {
+        el.classList.toggle('hidden', !this.showTranslation);
       });
     });
 
@@ -166,7 +178,7 @@ const QuranModule = {
         latin.className = `latin-text ${this.showLatin ? '' : 'hidden'}`;
         latin.textContent = verse.transliteration || '';
         const indo = document.createElement('p');
-        indo.className = 'card-sub';
+        indo.className = `card-sub quran-translation ${this.showTranslation ? '' : 'hidden'}`;
         indo.textContent = verse.translation;
         card.append(top, arab, latin, indo);
         container.appendChild(card);

@@ -108,9 +108,10 @@
         <!-- Sub: Al-Qur'an -->
         <div id="ibadah-quran" class="sub-panel active">
           <div class="card">
-            <div class="form-row">
+            <div class="form-row quran-controls">
               <select id="quranSurahSelect" class="input" aria-label="Pilih Surah"></select>
-              <button type="button" class="btn-secondary" id="btnToggleLatin">Latin: On</button>
+              <button type="button" class="btn-secondary" id="btnToggleLatin" aria-pressed="true">Latin: On</button>
+              <button type="button" class="btn-secondary" id="btnToggleTranslation" aria-pressed="true">Terjemahan: On</button>
             </div>
             <p class="card-sub" id="quranIndexStatus">Memuat daftar surat...</p>
           </div>
@@ -118,7 +119,7 @@
         </div>
 
         <div id="ibadah-progres" class="sub-panel">
-          <p class="card-sub">Progres bacaan dan muroja'ah disimpan lokal dan dibagikan dengan pengguna aplikasi lain melalui spreadsheet. Form baru mengisi posisi terakhir agar mudah melanjutkan.</p>
+          <p class="card-sub">Progres bacaan dan muroja'ah disimpan lokal dan dibagikan dengan pengguna aplikasi lain melalui spreadsheet. Form baru mengisi posisi terakhir agar mudah melanjutkan; halaman dan juz dihitung otomatis dari surat/ayat.</p>
           <div class="cycle-sync-row">
             <p id="ibadahSyncStatus" class="cycle-sync-status" data-state="local" role="status" aria-live="polite">Progres tersimpan di perangkat; belum disinkronkan.</p>
             <button type="button" class="btn-secondary" id="btnSyncIbadah">Sinkronkan</button>
@@ -129,11 +130,7 @@
             <input id="ibadahReadingDate" class="input" type="date" required />
             <input id="ibadahReadingSurah" class="input" type="search" list="quranSurahOptions" maxlength="100" placeholder="Cari nomor / nama surat" autocomplete="off" />
             <small class="card-sub" id="ibadahReadingSurahMeta">Pilih surat untuk melihat jumlah ayat.</small>
-            <div class="form-row">
-              <input id="ibadahReadingAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
-              <input id="ibadahReadingPage" class="input" type="number" min="1" max="604" placeholder="Halaman" />
-              <input id="ibadahReadingJuz" class="input" type="number" min="1" max="30" placeholder="Juz" />
-            </div>
+            <input id="ibadahReadingAyat" class="input" type="number" min="1" placeholder="Ayat terakhir" />
             <textarea id="ibadahReadingNote" class="input" rows="2" maxlength="500" placeholder="Catatan bacaan (opsional)"></textarea>
             <button type="submit" class="btn-primary">Simpan progres bacaan</button>
           </form>
@@ -153,10 +150,6 @@
               <input id="ibadahMurojaahEndAyat" class="input" type="number" min="1" placeholder="Ayat akhir" required />
             </div>
             <small class="card-sub" id="ibadahMurojaahEndSurahMeta">Pilih surat akhir untuk batas ayat.</small>
-            <div class="form-row">
-              <input id="ibadahMurojaahPage" class="input" type="number" min="1" max="604" placeholder="Halaman akhir" />
-              <input id="ibadahMurojaahJuz" class="input" type="number" min="1" max="30" placeholder="Juz akhir" />
-            </div>
             <textarea id="ibadahMurojaahNote" class="input" rows="2" maxlength="500" placeholder="Catatan muroja'ah terakhir"></textarea>
             <button type="submit" class="btn-primary">Simpan sesi muroja'ah</button>
           </form>
@@ -177,14 +170,7 @@
                 <option value="allahu-akbar">Takbir</option>
                 <option value="astaghfirullah">Istighfar</option>
                 <option value="tahlil">Tahlil</option>
-                <option value="custom">Dzikir kustom</option>
               </select>
-              <div id="dhikrCustomFields" class="stack hidden">
-                <input id="dhikrCustomName" class="input" type="text" maxlength="120" placeholder="Nama dzikir" />
-                <input id="dhikrCustomLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / transliterasi (opsional)" />
-                <input id="dhikrCustomArabic" class="input arabic-input" dir="rtl" type="text" maxlength="160" placeholder="Teks Arab (opsional)" />
-                <input id="dhikrCustomMeaning" class="input" type="text" maxlength="180" placeholder="Arti ringkas (opsional)" />
-              </div>
               <span class="badge" id="dhikrName">Tasbih</span>
               <p class="arabic-text" id="dhikrArabic" dir="rtl"></p>
               <h2 class="section-title dhikr-latin" id="dhikrLatin"></h2>
@@ -248,7 +234,7 @@
         <div id="ibadah-doa" class="sub-panel">
           <div class="card">
             <div class="card-header">
-              <h2 class="section-title">Doa Pribadi (Google Sheets)</h2>
+              <h2 class="section-title">Daftar Doa (Google Sheets)</h2>
               <button type="button" class="btn-primary sm" id="btnOpenDoaForm">+ Tambah Doa</button>
             </div>
             <div class="form-row">

@@ -61,7 +61,7 @@ const PersonalTrackerModule = {
           shouldMigrateDhikr = true;
         }
         const selectedDhikr = String(this.state.dhikr.selected || '');
-        if (!['subhanallah', 'alhamdulillah', 'allahu-akbar', 'astaghfirullah', 'tahlil', 'custom'].includes(selectedDhikr) &&
+        if (!['subhanallah', 'alhamdulillah', 'allahu-akbar', 'astaghfirullah', 'tahlil'].includes(selectedDhikr) &&
             !/^shared-[\w-]{1,120}$/.test(selectedDhikr)) {
           this.state.dhikr.selected = 'subhanallah';
         } else {
@@ -394,14 +394,6 @@ const PersonalTrackerModule = {
       astaghfirullah: { name: 'Istighfar', latin: 'Astaghfirullah', arabic: 'أَسْتَغْفِرُ اللَّهَ', meaning: 'Aku memohon ampun kepada Allah.' },
       tahlil: { name: 'Tahlil', latin: 'Laa ilaaha illallah', arabic: 'لَا إِلَٰهَ إِلَّا اللَّهُ', meaning: 'Tiada sesembahan yang berhak disembah selain Allah.' }
     };
-    if (this.state.dhikr.selected === 'custom') {
-      return {
-        name: this.state.dhikr.custom.name.trim() || 'Dzikir kustom',
-        latin: this.state.dhikr.custom.latin.trim() || 'Dzikir kustom',
-        arabic: this.state.dhikr.custom.arabic.trim(),
-        meaning: this.state.dhikr.custom.meaning.trim()
-      };
-    }
     if (String(this.state.dhikr.selected).startsWith('shared-')) {
       const id = this.state.dhikr.selected.slice('shared-'.length);
       const entry = (SheetsAPI.state.DzikirCustom || []).find(item => String(item.id) === id);
@@ -627,44 +619,12 @@ const PersonalTrackerModule = {
 
   bindDhikr() {
     const select = document.getElementById('dhikrSelect');
-    const customFields = document.getElementById('dhikrCustomFields');
     select.value = this.state.dhikr.selected;
-    const customInputs = {
-      name: document.getElementById('dhikrCustomName'),
-      latin: document.getElementById('dhikrCustomLatin'),
-      arabic: document.getElementById('dhikrCustomArabic'),
-      meaning: document.getElementById('dhikrCustomMeaning')
-    };
-    Object.keys(customInputs).forEach(key => { customInputs[key].value = this.state.dhikr.custom[key] || ''; });
     select.addEventListener('change', () => {
       this.state.dhikr.selected = select.value;
-      customFields.classList.toggle('hidden', select.value !== 'custom');
       this.state.dhikr.target = this.getDhikrEntry().target || this.state.dhikr.target;
       this.renderDhikr();
       this.save();
-    });
-    Object.keys(customInputs).forEach(key => {
-      customInputs[key].addEventListener('input', () => {
-        const value = customInputs[key].value.trim();
-        if (key === 'name' && /^[=+\-@\t\r]/.test(value)) {
-          showToast('Nama dzikir tidak boleh diawali karakter formula.');
-          customInputs[key].value = this.state.dhikr.custom.name || '';
-          return;
-        }
-        this.state.dhikr.custom[key] = customInputs[key].value;
-        if (key === 'name' && this.state.dhikr.selected === 'custom') {
-          const entry = this.getDhikrEntry();
-          entry.name = this.getDhikrInfo().name;
-          entry.updatedAt = new Date().toISOString();
-          if (entry.count > 0 || entry.sheetSynced) {
-            entry.dirty = true;
-            this.scheduleDhikrSync(entry);
-          }
-        }
-        this.renderDhikrText();
-        if (key === 'name') this.renderDhikrHistory();
-        this.save();
-      });
     });
     const targetSelect = document.getElementById('dhikrTargetSelect');
     const customTarget = document.getElementById('dhikrCustomTarget');
@@ -712,7 +672,6 @@ const PersonalTrackerModule = {
       this.save();
       this.scheduleDhikrSync(entry);
     });
-    customFields.classList.toggle('hidden', select.value !== 'custom');
     this.renderDhikr();
   },
 
@@ -1182,20 +1141,11 @@ const PersonalTrackerModule = {
       const surah = this.getIbadahEndpoint(kind);
       surah.surahInput.addEventListener('input', () => this.syncIbadahSurah(kind, true));
       surah.ayahInput.addEventListener('input', () => this.updateIbadahPosition(kind));
-      surah.pageInput.addEventListener('input', () => {
-        surah.pageInput.dataset.userEditedPage = surah.pageInput.value ? 'true' : 'false';
-        if (!surah.pageInput.value) this.updateIbadahPosition(kind);
-      });
     } else {
       ['start', 'end'].forEach(point => {
         const endpoint = this.getIbadahEndpoint(kind, point);
         endpoint.surahInput.addEventListener('input', () => this.syncIbadahSurah(kind, true, point));
         endpoint.ayahInput.addEventListener('input', () => this.updateIbadahPosition(kind, point));
-      });
-      const endPage = this.getIbadahEndpoint(kind, 'end').pageInput;
-      endPage.addEventListener('input', () => {
-        endPage.dataset.userEditedPage = endPage.value ? 'true' : 'false';
-        if (!endPage.value) this.updateIbadahPosition(kind, 'end');
       });
     }
 
@@ -1214,9 +1164,44 @@ const PersonalTrackerModule = {
     return {
       surahInput: document.getElementById(`${prefix}${suffix}Surah`),
       ayahInput: document.getElementById(`${prefix}${suffix}Ayat`),
-      meta: document.getElementById(`${prefix}${suffix}SurahMeta`),
-      pageInput: point === 'start' ? null : document.getElementById(`${prefix}Page`),
-      juzInput: point === 'start' ? null : document.getElementById(`${prefix}Juz`)
+      meta: document.getElementById(`${prefix}${suffix}SurahMeta`)
+    };
+  },
+
+  getIbadahPosition(surahId, ayah) {
+    const position = {
+      juz: QuranModule.estimateJuz(surahId, ayah),
+      page: QuranModule.estimatePage(surahId, ayah),
+      estimated: true
+    };
+    const metadata = QuranModule.verseMetadataCache[String(Number(surahId))];
+    const exactPosition = metadata && metadata[Number(ayah) - 1];
+    if (exactPosition) {
+      if (Number.isInteger(exactPosition.juz) && exactPosition.juz >= 1 && exactPosition.juz <= 30) {
+        position.juz = exactPosition.juz;
+      }
+      if (Number.isInteger(exactPosition.page) && exactPosition.page >= 1 && exactPosition.page <= 604) {
+        position.page = exactPosition.page;
+      }
+      position.estimated = false;
+    }
+    return position;
+  },
+
+  getIbadahSessionPosition(kind, session) {
+    const surahValue = kind === 'reading'
+      ? session.surahId || session.surah
+      : session.endSurahId || session.endSurah;
+    const ayah = kind === 'reading' ? session.ayat : session.endAyat;
+    const surah = QuranModule.findSurah(String(surahValue || ''));
+    const calculated = surah && Number.isInteger(Number(ayah)) && Number(ayah) >= 1
+      ? this.getIbadahPosition(surah.id, Number(ayah))
+      : {};
+    const page = Number(session.page);
+    const juz = Number(session.juz);
+    return {
+      page: Number.isInteger(page) && page >= 1 && page <= 604 ? page : calculated.page || '',
+      juz: Number.isInteger(juz) && juz >= 1 && juz <= 30 ? juz : calculated.juz || ''
     };
   },
 
@@ -1399,8 +1384,6 @@ const PersonalTrackerModule = {
     const endpoint = this.getIbadahEndpoint('reading');
     const surah = QuranModule.findSurah(endpoint.surahInput.value.trim());
     const ayahText = endpoint.ayahInput.value;
-    const pageText = endpoint.pageInput.value;
-    const juzText = endpoint.juzInput.value;
     const note = document.getElementById('ibadahReadingNote').value.trim().slice(0, 500);
     if (!this.isValidISODate(date)) {
       showToast('Pilih tanggal yang valid untuk sesi bacaan.');
@@ -1416,32 +1399,24 @@ const PersonalTrackerModule = {
       endpoint.surahInput.focus();
       return;
     }
-    if (!surah && !ayahText && !pageText && !juzText && !note) {
+    if (!surah && !ayahText && !note) {
       showToast('Isi setidaknya satu posisi atau catatan bacaan.');
       return;
-    }
-    for (const [value, min, max, label] of [
-      [pageText, 1, 604, 'Halaman'],
-      [juzText, 1, 30, 'Juz']
-    ]) {
-      if (value && (!Number.isInteger(Number(value)) || Number(value) < min || Number(value) > max)) {
-        showToast(`${label} harus berupa angka ${min}–${max}.`);
-        return;
-      }
     }
     if (ayahText && (!Number.isInteger(Number(ayahText)) || Number(ayahText) < 1 || Number(ayahText) > surah.total_verses)) {
       showToast(`Nomor ayat harus berada pada rentang 1–${surah.total_verses}.`);
       endpoint.ayahInput.focus();
       return;
     }
+    const position = surah && ayahText ? this.getIbadahPosition(surah.id, Number(ayahText)) : null;
     const session = {
       id: this.createIbadahSessionId(),
       surah: surah ? `${surah.id}. ${surah.transliteration}` : '',
       surahId: surah ? surah.id : '',
       ayat: ayahText ? Number(ayahText) : '',
-      page: pageText ? Number(pageText) : '',
-      pageAuto: endpoint.pageInput.dataset.userEditedPage !== 'true',
-      juz: juzText ? Number(juzText) : '',
+      page: position ? position.page : '',
+      pageAuto: true,
+      juz: position ? position.juz : '',
       note,
       savedAt: new Date().toISOString()
     };
@@ -1482,18 +1457,7 @@ const PersonalTrackerModule = {
       end.ayahInput.focus();
       return;
     }
-    const pageText = end.pageInput.value;
-    const juzText = end.juzInput.value;
-    if (pageText && (!Number.isInteger(Number(pageText)) || Number(pageText) < 1 || Number(pageText) > 604)) {
-      showToast('Halaman akhir harus berupa angka 1–604.');
-      end.pageInput.focus();
-      return;
-    }
-    if (juzText && (!Number.isInteger(Number(juzText)) || Number(juzText) < 1 || Number(juzText) > 30)) {
-      showToast('Juz akhir harus berupa angka 1–30.');
-      end.juzInput.focus();
-      return;
-    }
+    const position = this.getIbadahPosition(endSurah.id, endAyah);
     const session = {
       id: this.createIbadahSessionId(),
       startSurah: `${startSurah.id}. ${startSurah.transliteration}`,
@@ -1502,9 +1466,9 @@ const PersonalTrackerModule = {
       endSurah: `${endSurah.id}. ${endSurah.transliteration}`,
       endSurahId: endSurah.id,
       endAyat: endAyah,
-      page: pageText ? Number(pageText) : '',
-      pageAuto: end.pageInput.dataset.userEditedPage !== 'true',
-      juz: juzText ? Number(juzText) : '',
+      page: position.page,
+      pageAuto: true,
+      juz: position.juz,
       note: document.getElementById('ibadahMurojaahNote').value.trim().slice(0, 500),
       savedAt: new Date().toISOString()
     };
@@ -1522,10 +1486,6 @@ const PersonalTrackerModule = {
       : Object.keys(records).filter(key => key < date && this.getIbadahSessions(kind, key).length).sort().reverse()[0];
     const sessions = sourceDate ? this.getIbadahSessions(kind, sourceDate) : [];
     const entry = sessions.length ? sessions[sessions.length - 1] : {};
-    const pageInput = document.getElementById(`${prefix}Page`);
-    pageInput.value = entry.page || '';
-    pageInput.dataset.userEditedPage = entry.page && entry.pageAuto !== true ? 'true' : 'false';
-    document.getElementById(`${prefix}Juz`).value = entry.juz || '';
     document.getElementById(`${prefix}Note`).value = entry.note || '';
     if (kind === 'reading') {
       const endpoint = this.getIbadahEndpoint(kind);
@@ -1563,10 +1523,6 @@ const PersonalTrackerModule = {
     if (userChanged) {
       const currentAyat = Number(endpoint.ayahInput.value);
       if (!currentAyat || currentAyat > surah.total_verses || currentAyat < 1) endpoint.ayahInput.value = '1';
-      if (endpoint.pageInput) {
-        endpoint.pageInput.dataset.userEditedPage = 'false';
-        endpoint.pageInput.value = '';
-      }
     }
     this.updateIbadahPosition(kind, point);
   },
@@ -1577,25 +1533,13 @@ const PersonalTrackerModule = {
     const ayah = Number(endpoint.ayahInput.value);
     if (!surah || !Number.isInteger(ayah) || ayah < 1 || ayah > surah.total_verses) return;
 
-    if (!endpoint.pageInput || !endpoint.juzInput) {
-      endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat`;
-      return;
-    }
-    const fallbackJuz = QuranModule.estimateJuz(surah.id, ayah);
-    const fallbackPage = QuranModule.estimatePage(surah.id, ayah);
-    endpoint.juzInput.value = String(fallbackJuz);
-    if (endpoint.pageInput.dataset.userEditedPage !== 'true') endpoint.pageInput.value = String(fallbackPage);
-    endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${fallbackJuz} · Hal. ~${fallbackPage}`;
-
-    const metadata = await QuranModule.getVerseMetadata(surah.id);
+    const fallback = this.getIbadahPosition(surah.id, ayah);
+    endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${fallback.juz} · Hal. ${fallback.estimated ? '~' : ''}${fallback.page}`;
+    await QuranModule.getVerseMetadata(surah.id);
     if (QuranModule.findSurah(endpoint.surahInput.value)?.id !== surah.id) return;
-    if (Number(endpoint.ayahInput.value) !== ayah || !metadata || !metadata[ayah - 1]) return;
-    const position = metadata[ayah - 1];
-    if (Number.isInteger(position.juz) && position.juz >= 1 && position.juz <= 30) endpoint.juzInput.value = String(position.juz);
-    if (endpoint.pageInput.dataset.userEditedPage !== 'true' && Number.isInteger(position.page) && position.page >= 1 && position.page <= 604) {
-      endpoint.pageInput.value = String(position.page);
-    }
-    endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${endpoint.juzInput.value} · Hal. ${endpoint.pageInput.value}`;
+    if (Number(endpoint.ayahInput.value) !== ayah) return;
+    const position = this.getIbadahPosition(surah.id, ayah);
+    endpoint.meta.textContent = `Maks. ${surah.total_verses} ayat · Juz ${position.juz} · Hal. ${position.page}`;
   },
 
   async deleteIbadahSession(kind, date, id) {
@@ -1658,6 +1602,7 @@ const PersonalTrackerModule = {
         const list = document.createElement('div');
         list.className = 'ibadah-session-list';
         group.sessions.forEach((session, index) => {
+          const position = this.getIbadahSessionPosition(group.kind, session);
           const row = document.createElement('div');
           row.className = 'ibadah-session-row';
           const content = document.createElement('div');
@@ -1684,8 +1629,8 @@ const PersonalTrackerModule = {
               details.appendChild(endpoint);
             });
             const metadata = [
-              session.page ? `Halaman akhir ${session.page}` : '',
-              session.juz ? `Juz akhir ${session.juz}` : ''
+              position.page ? `Halaman akhir ${position.page}` : '',
+              position.juz ? `Juz akhir ${position.juz}` : ''
             ].filter(Boolean);
             if (session.savedAt) {
               const savedDate = new Date(session.savedAt);
@@ -1716,8 +1661,8 @@ const PersonalTrackerModule = {
               [
                 session.surah,
                 session.ayat ? `ayat ${session.ayat}` : '',
-                session.page ? `hal. ${session.page}` : '',
-                session.juz ? `juz ${session.juz}` : ''
+                position.page ? `hal. ${position.page}` : '',
+                position.juz ? `juz ${position.juz}` : ''
               ].filter(Boolean).join(' · '),
               session.note
             ].filter(Boolean).join(' — ');

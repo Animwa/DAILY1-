@@ -37,6 +37,10 @@ body {
   overflow-x: clip;
 }
 
+html {
+  scroll-padding-top: calc(var(--topbar-height, 0px) + 72px);
+}
+
 .app-shell {
   width: 100%;
   max-width: var(--app-max-width);
@@ -231,6 +235,15 @@ body {
   overflow: visible;
 }
 
+#tab-ibadah > .sub-nav,
+#tab-tracker > .sub-nav {
+  position: sticky;
+  top: var(--topbar-height, 0px);
+  z-index: 15;
+  background: var(--surface-alt);
+  box-shadow: 0 6px 12px rgba(24, 32, 29, 0.08);
+}
+
 .sub-tab {
   flex: 1 1 9rem;
   min-width: 0;
@@ -268,6 +281,15 @@ body {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+
+.quran-controls > select {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.quran-controls > button {
+  flex: 0 1 auto;
 }
 
 .btn-primary,
