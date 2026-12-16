@@ -31,7 +31,8 @@ const DoaCustomModule = {
 
   splitLines(value) {
     return String(value ?? '')
-      .split(/\r?\n/)
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
       .map(line => line.trim())
       .filter(Boolean);
   },
@@ -45,12 +46,21 @@ const DoaCustomModule = {
     let headingNote = '';
     let arabicLines = [...lines];
 
-    // Pisahkan label/catatan pembuka non-Arab seperti ":Do'a ASAD" atau "Do'a ASAD:" bila ada di baris awal
     const first = lines[0];
-    const hasArabicChar = /[\u0600-\u06FF]/.test(first);
-    if (!hasArabicChar && lines.length > 1) {
+    if (!/[\u0600-\u06FF]/.test(first) && lines.length > 1) {
       headingNote = first.replace(/^[:\s]+|[:\s]+$/g, '');
       arabicLines = lines.slice(1);
+    }
+
+    if (arabicLines.length > 0) {
+      const firstArabicLine = arabicLines[0];
+      const matchPrefix = firstArabicLine.match(/^:?((?:Do['’]?a|Doa)\s+[A-Za-z0-9\s_-]{1,40})\s*:\s*([\u0600-\u06FF].*)$/i);
+      if (matchPrefix) {
+        if (!headingNote) {
+          headingNote = matchPrefix[1].trim();
+        }
+        arabicLines[0] = matchPrefix[2].trim();
+      }
     }
 
     return { headingNote, arabicLines };

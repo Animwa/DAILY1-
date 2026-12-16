@@ -1312,7 +1312,7 @@ select {
   }
 }
 
-/* Struktur kartu Doa agar kolom spreadsheet tersusun rapi & tidak luruh dalam 1 baris */
+/* Tata letak kartu Doa agar baris multi-baris tidak menumpuk satu baris */
 .doa-card {
   display: flex;
   flex-direction: column;
@@ -1351,6 +1351,7 @@ select {
 .doa-subnote {
   font-weight: 600;
   color: var(--text-muted);
+  white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -1358,7 +1359,7 @@ select {
 .doa-arabic {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   text-align: right;

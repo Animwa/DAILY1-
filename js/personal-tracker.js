@@ -1,6 +1,6 @@
 const PersonalTrackerModule = {
   state: {
-    dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', meaning: '' }, target: 33, haptic: false, days: {} },
+dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', meaning: '' }, target: 33, sound: false, days: {} },
     cycle: { startDate: '', cycleLength: 28, periodLength: 5, days: {}, private: false, settingsUpdatedAt: '', pendingDeletes: [] },
     ibadah: { reading: {}, murojaah: {} },
     wellness: { targetMl: 2000, days: {} }
@@ -19,7 +19,7 @@ const PersonalTrackerModule = {
     this.renderAll();
   },
 
-  load() {
+load() {
     try {
       let raw = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.PERSONAL_TRACKER);
       if (!raw) {
@@ -69,6 +69,7 @@ const PersonalTrackerModule = {
         }
         const target = Number(this.state.dhikr.target);
         this.state.dhikr.target = Number.isInteger(target) && target >= 1 && target <= 100000 ? target : 33;
+        this.state.dhikr.sound = Boolean(saved.dhikr.sound); // <-- Tambahan untuk opsi bunyi
         Object.keys(this.state.dhikr.days).forEach(date => {
           if (!validObject(this.state.dhikr.days[date])) {
             delete this.state.dhikr.days[date];
@@ -193,7 +194,7 @@ const PersonalTrackerModule = {
             .map((session, index) => {
               const duration = Number(session.duration !== undefined ? session.duration : session.exerciseDuration);
               const sets = Number(session.sets !== undefined ? session.sets : session.exerciseSets);
-              const reps = Number(session.reps !== undefined ? session.reps : session.exerciseReps);
+              const reps = Number(session.reps !== undefined ? session.sets : session.exerciseReps);
               return {
                 id: typeof session.id === 'string' && session.id ? session.id : `legacy-${date}-${index + 1}`,
                 type: String(session.type || session.exerciseType || '').trim().slice(0, 80),
@@ -617,6 +618,26 @@ const PersonalTrackerModule = {
     return !hasErrors;
   },
 
+ playTargetSound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(740, ctx.currentTime);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.26);
+      osc.onended = () => ctx.close().catch(() => {});
+    } catch (_) {}
+  },
+
   bindDhikr() {
     const select = document.getElementById('dhikrSelect');
     select.value = this.state.dhikr.selected;
@@ -645,9 +666,10 @@ const PersonalTrackerModule = {
       }
       this.setDhikrTarget(target);
     });
-    document.getElementById('dhikrHaptic').checked = Boolean(this.state.dhikr.haptic);
-    document.getElementById('dhikrHaptic').addEventListener('change', event => {
-      this.state.dhikr.haptic = event.target.checked;
+    const soundToggle = document.getElementById('dhikrSound');
+    soundToggle.checked = Boolean(this.state.dhikr.sound);
+    soundToggle.addEventListener('change', event => {
+      this.state.dhikr.sound = event.target.checked;
       this.save();
     });
     document.getElementById('btnDhikrAdd').addEventListener('click', () => {
@@ -659,8 +681,10 @@ const PersonalTrackerModule = {
       this.renderDhikr();
       this.save();
       this.scheduleDhikrSync(entry);
-      if (this.state.dhikr.haptic && 'vibrate' in navigator) navigator.vibrate(18);
-      if (entry.count === entry.target) showToast('Target dzikir tercapai.');
+      if (entry.count === entry.target) {
+        if (this.state.dhikr.sound) this.playTargetSound();
+        showToast('Target dzikir tercapai.');
+      }
     });
     document.getElementById('btnDhikrReset').addEventListener('click', () => {
       if (!window.confirm('Ulangi hitungan dzikir hari ini?')) return;
@@ -689,7 +713,7 @@ const PersonalTrackerModule = {
     this.save();
     this.scheduleDhikrSync(entry);
   },
-
+  
   renderDhikrText() {
     const info = this.getDhikrInfo();
     document.getElementById('dhikrName').textContent = info.name;
