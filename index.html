@@ -29,6 +29,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" class="icon-btn" id="btnThemeToggle" title="Ganti tema" aria-label="Ganti tema">◐</button>
+        <span class="sync-status" id="syncStatusBadge" data-state="offline" role="status" aria-live="polite" aria-label="Status sinkronisasi">Offline</span>
         <button type="button" class="icon-btn" id="btnSync" title="Sinkronkan Data" aria-label="Sinkronkan">↻</button>
         <button type="button" class="btn-secondary sm hidden" id="btnAdminLogout">Keluar Admin</button>
         <button type="button" class="icon-btn hidden" id="btnSettings" title="Pengaturan URL & PIN" aria-label="Pengaturan">⚙</button>
@@ -42,16 +43,19 @@
     <main class="viewport">
       <!-- TAB 1: BERANDA (TODAY) -->
       <section id="tab-today" class="tab-panel active">
-        <div class="grid-2">
-          <article class="card accent-card">
+        <div class="today-overview">
+          <article class="card dark-card today-prayer-card">
+            <span class="card-label">Sholat Berikutnya</span>
+            <div class="today-prayer-main">
+              <div class="metric-lg" id="todayNextPrayerName">--</div>
+              <span class="today-prayer-clock" id="todayNextPrayerClock">--:--</span>
+            </div>
+            <p class="card-sub" id="todayNextPrayerTime">Memuat jadwal sholat...</p>
+          </article>
+          <article class="card accent-card today-weather-card">
             <span class="card-label">Cuaca Saat Ini</span>
             <div class="metric-lg" id="todayWeatherTemp">--°C</div>
             <p class="card-sub" id="todayWeatherDesc">Mendeteksi lokasi...</p>
-          </article>
-          <article class="card dark-card">
-            <span class="card-label">Sholat Berikutnya</span>
-            <div class="metric-lg" id="todayNextPrayerName">--</div>
-            <p class="card-sub" id="todayNextPrayerTime">--:--</p>
           </article>
         </div>
 
@@ -65,42 +69,51 @@
           <span class="badge" id="todayAyatRef">QS. Al-Fatihah: 1</span>
         </article>
 
-        <article class="card">
-          <div class="card-header">
-            <span class="card-label">Ringkasan Keuangan</span>
-            <span class="badge" id="todayBudgetPct">0% Anggaran</span>
-          </div>
-          <div class="metric-lg" id="todayBalance">Rp 0</div>
-          <div class="progress-track"><div class="progress-fill" id="todayBudgetBar"></div></div>
-          <p class="card-sub" id="todayCashflowSummary">Masuk: Rp 0 · Keluar: Rp 0</p>
-        </article>
+        <div class="today-vertical-stack">
+          <article class="card today-finance-card">
+            <div class="card-header">
+              <div>
+                <span class="card-label">Ringkasan Keuangan</span>
+                <p class="card-sub" id="todayFinancePeriod">Bulan ini</p>
+              </div>
+              <span class="badge budget-status" id="todayBudgetPct">Anggaran</span>
+            </div>
+            <div class="metric-lg" id="todayBalance">Rp 0</div>
+            <p class="card-sub" id="todayBalanceLabel">Selisih pemasukan dan pengeluaran</p>
+            <div class="progress-track" id="todayBudgetTrack" role="progressbar" aria-label="Penggunaan anggaran" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-fill" id="todayBudgetBar"></div>
+            </div>
+            <p class="card-sub" id="todayBudgetCaption">Memuat ringkasan anggaran...</p>
+            <p class="card-sub" id="todayCashflowSummary">Masuk: Rp 0 · Keluar: Rp 0</p>
+            <button type="button" class="text-btn" data-shortcut-tab="keuangan" aria-label="Lihat rincian keuangan">Lihat rincian keuangan →</button>
+          </article>
 
-        <article class="card">
-          <div class="card-header">
-            <span class="card-label">Agenda Kalender Hari Ini</span>
-            <span class="badge" id="todayAgendaCount">0 agenda</span>
-          </div>
-          <ul class="clean-list" id="todayAgendaList">
-            <li class="empty-state">Tidak ada agenda kalender hari ini.</li>
-          </ul>
-        </article>
+          <article class="card">
+            <div class="card-header">
+              <span class="card-label">Agenda Kalender Hari Ini</span>
+              <span class="badge" id="todayAgendaCount">0 agenda</span>
+            </div>
+            <ul class="clean-list" id="todayAgendaList">
+              <li class="empty-state">Tidak ada agenda kalender hari ini.</li>
+            </ul>
+            <button type="button" class="text-btn" data-shortcut-tab="tracker" data-shortcut-sub="tr-kalender" aria-label="Buka kalender">Buka kalender →</button>
+          </article>
 
-        <details class="card target-home-card">
-          <summary class="card-header target-home-summary">
-            <span class="card-label">Fokus &amp; Target</span>
-            <span class="badge" id="todayTargetCount">0 target aktif</span>
-          </summary>
-          <p class="card-sub target-home-hint">Daftar target disimpan ringkas di Beranda. Buka saat Anda ingin meninjau progres.</p>
-          <label class="field-label" for="todayTargetFilter">Tampilkan</label>
-          <select id="todayTargetFilter" class="input target-home-filter">
-            <option value="active">Semua target aktif</option>
-            <option value="upcoming">Target mendatang</option>
-            <option value="overdue">Perlu ditinjau</option>
-          </select>
-          <ul class="clean-list" id="todayTargetList">
-            <li class="empty-state">Belum ada target aktif.</li>
-          </ul>
-        </details>
+          <article class="card target-home-card">
+            <div class="card-header target-home-summary">
+              <h2 class="section-title">Fokus &amp; Target</h2>
+              <span class="badge" id="todayTargetCount">0 target aktif</span>
+            </div>
+            <div class="target-filter-buttons" role="group" aria-label="Filter target di Beranda">
+              <button type="button" class="target-filter-button active" data-target-home-filter="active" aria-pressed="true">Semua aktif</button>
+              <button type="button" class="target-filter-button" data-target-home-filter="upcoming" aria-pressed="false">Mendatang</button>
+              <button type="button" class="target-filter-button" data-target-home-filter="overdue" aria-pressed="false">Perlu ditinjau</button>
+            </div>
+            <ul class="clean-list" id="todayTargetList">
+              <li class="empty-state">Belum ada target aktif.</li>
+            </ul>
+          </article>
+        </div>
       </section>
 
       <!-- TAB 2: IBADAH -->
@@ -174,6 +187,7 @@
           <article class="card dhikr-card">
             <div class="dhikr-description">
               <label class="field-label" for="dhikrSelect">Pilih dzikir</label>
+              <input id="dhikrSearchInput" class="input" type="search" placeholder="Cari nama dzikir..." aria-label="Cari dzikir berdasarkan nama" />
               <select id="dhikrSelect" class="input" aria-label="Pilih dzikir">
                 <option value="subhanallah">Tasbih</option>
                 <option value="alhamdulillah">Tahmid</option>
@@ -232,29 +246,13 @@
           </form>
           <div class="card">
             <h2 class="section-title">Dzikir pilihan bersama</h2>
+            <p class="card-sub" id="dhikrSearchResults" role="status" aria-live="polite"></p>
             <div id="customDhikrList" class="stack"></div>
           </div>
           <article class="card">
             <h2 class="section-title">Riwayat dzikir harian</h2>
             <div id="dhikrHistory" class="stack"></div>
             <button type="button" class="btn-secondary hidden" id="btnDhikrHistoryMore">Muat lebih banyak</button>
-          </article>
-          <article class="card" id="guidedDhikrCard">
-            <h2 class="section-title">Rutinitas dzikir terpandu</h2>
-            <p class="card-sub">Rangkaian dzikir ringkas memakai bacaan dasar yang tersedia di tasbih. Hitungan dapat disesuaikan melalui langkah rutinitas.</p>
-            <div class="form-row">
-              <label class="field-label" for="guidedDhikrPeriod">Waktu rutinitas</label>
-              <select id="guidedDhikrPeriod" class="input">
-                <option value="pagi">Pagi</option>
-                <option value="petang">Petang</option>
-              </select>
-            </div>
-            <div id="guidedDhikrCurrent" class="recap-day-card" aria-live="polite"></div>
-            <div class="form-row">
-              <button type="button" class="btn-secondary" id="btnGuidedDhikrCount">Tambah hitungan</button>
-              <button type="button" class="btn-primary" id="btnGuidedDhikrNext">Lanjutkan</button>
-              <button type="button" class="text-btn" id="btnGuidedDhikrReset">Ulangi rutinitas</button>
-            </div>
           </article>
         </div>
 
@@ -266,7 +264,8 @@
               <button type="button" class="btn-primary sm" id="btnOpenDoaForm">+ Tambah Doa</button>
             </div>
             <div class="form-row">
-              <input type="search" id="doaSearchInput" class="input" placeholder="Cari judul atau arti doa..." />
+              <label class="visually-hidden" for="doaSearchInput">Cari doa</label>
+              <input type="search" id="doaSearchInput" class="input" placeholder="Cari judul, arti, transliterasi..." aria-label="Cari doa berdasarkan judul, arti, transliterasi, teks Arab, atau kategori" />
               <select id="doaCategoryFilter" class="input">
                 <option value="ALL">Semua Kategori</option>
                 <option value="Harian">Harian</option>
@@ -276,6 +275,7 @@
                 <option value="Lainnya">Lainnya</option>
               </select>
             </div>
+            <p class="card-sub" id="doaSearchResults" role="status" aria-live="polite"></p>
           </div>
 
           <form id="formDoa" class="card hidden">
@@ -546,6 +546,15 @@
             </div>
             <button type="submit" class="btn-primary">Simpan Target</button>
           </form>
+          <div class="card">
+            <label class="field-label" for="targetViewFilter">Tampilkan target</label>
+            <select id="targetViewFilter" class="input">
+              <option value="active">Target aktif</option>
+              <option value="overdue">Perlu ditinjau</option>
+              <option value="completed">Target selesai</option>
+            </select>
+            <p class="card-sub" id="targetViewSummary" role="status" aria-live="polite"></p>
+          </div>
           <div id="targetListContainer" class="stack"></div>
         </div>
       </section>
@@ -575,9 +584,10 @@
           <div id="financeCategoryChart" class="finance-chart" role="list" aria-label="Pengeluaran berdasarkan kategori"></div>
         </article>
         <article class="card">
-          <h2 class="section-title">Tren arus kas per minggu dalam bulan</h2>
-          <div id="financeCashflowChart" class="weekly-chart finance-cashflow-chart" role="list" aria-label="Tren pemasukan dan pengeluaran berdasarkan minggu"></div>
-          <p class="card-sub">Batang hijau: pemasukan; batang merah: pengeluaran. Periode dibagi menjadi rentang 7 hari.</p>
+          <h2 class="section-title">Tren arus kas mingguan</h2>
+          <p class="card-sub" id="financeCashflowPeriodSummary"></p>
+          <div id="financeCashflowChart" class="weekly-chart finance-cashflow-chart" role="list" aria-label="Tren pemasukan dan pengeluaran mingguan"></div>
+          <p class="card-sub">Hijau: pemasukan · Merah: pengeluaran. Setiap batang merangkum hingga 7 hari dalam bulan.</p>
         </article>
         <button type="button" class="btn-secondary" id="btnExportFinanceCsv">Ekspor transaksi periode ini ke CSV</button>
 

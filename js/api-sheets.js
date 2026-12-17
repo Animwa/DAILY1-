@@ -1,5 +1,6 @@
 const SheetsAPI = {
   isSynced: false,
+  isSyncing: false,
   hasIbadahSheet: null,
   hasDhikrLogSheet: null,
 
@@ -193,9 +194,13 @@ const SheetsAPI = {
 
   // Data umum dibaca tanpa PIN; data siklus memakai endpoint khusus ber-PIN.
   async syncAll() {
+    this.isSyncing = true;
+    window.dispatchEvent(new Event('mydaily-sync-change'));
     const apiUrl = getApiUrl();
     if (!apiUrl) {
       this.isSynced = false;
+      this.isSyncing = false;
+      window.dispatchEvent(new Event('mydaily-sync-change'));
       window.updateAdminUiState?.();
       const pendingCount = this.getOutbox().length;
       showToast(pendingCount
@@ -255,6 +260,9 @@ const SheetsAPI = {
       window.updateAdminUiState?.();
       showToast('Mode offline: menampilkan data cache');
       return false;
+    } finally {
+      this.isSyncing = false;
+      window.dispatchEvent(new Event('mydaily-sync-change'));
     }
   },
 

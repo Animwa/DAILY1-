@@ -8,7 +8,10 @@ const KiblatCuacaModule = {
   orientationSource: '',
   orientationHandler: null,
   prayerReminderTimer: null,
+  prayerCountdownTimer: null,
   prayerTimes: [],
+  prayerDataDate: '',
+  prayerLastFetchAttemptAt: 0,
   prayerReminderKey: 'mydaily_prayer_reminders',
   prayerLeadKey: 'mydaily_prayer_reminder_lead',
 
@@ -35,6 +38,14 @@ const KiblatCuacaModule = {
     this.updateLocationLabel(false);
     this.calculateQibla();
     this.detectLocation(false);
+    this.prayerCountdownTimer = window.setInterval(() => {
+      if (this.prayerDataDate !== getTodayISO()) {
+        if (Date.now() - this.prayerLastFetchAttemptAt >= 300000) this.fetchPrayerTimes();
+        return;
+      }
+      if (!this.prayerTimes.length) return;
+      this.updateNextPrayerCountdown();
+    }, 30000);
   },
 
   createCompassDial() {
@@ -227,6 +238,7 @@ const KiblatCuacaModule = {
   },
 
   async fetchPrayerTimes() {
+    this.prayerLastFetchAttemptAt = Date.now();
     try {
       const url = `${APP_CONFIG.PRAYER_API_BASE}?latitude=${this.lat}&longitude=${this.lon}&method=20`;
       const res = await fetch(url);
@@ -241,6 +253,7 @@ const KiblatCuacaModule = {
         { name: 'Isya', time: t.Isha }
       ];
       this.prayerTimes = prayers;
+      this.prayerDataDate = getTodayISO();
 
       const listEl = document.getElementById('prayerScheduleList');
       listEl.innerHTML = '';
@@ -255,22 +268,45 @@ const KiblatCuacaModule = {
         listEl.appendChild(li);
       });
 
-      const now = new Date();
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
-      let next = prayers[0];
-      for (const p of prayers) {
-        const [hh, mm] = p.time.split(':').map(Number);
-        if (hh * 60 + mm > nowMinutes) {
-          next = p;
-          break;
-        }
-      }
-      document.getElementById('todayNextPrayerName').textContent = next.name;
-      document.getElementById('todayNextPrayerTime').textContent = `Pukul ${next.time}`;
+      this.updateNextPrayerCountdown();
       if (document.getElementById('prayerReminderToggle').checked) this.schedulePrayerReminder();
     } catch (_) {
       document.getElementById('todayNextPrayerName').textContent = 'Offline';
+      document.getElementById('todayNextPrayerClock').textContent = '--:--';
+      document.getElementById('todayNextPrayerTime').textContent = 'Jadwal sholat tidak dapat dimuat.';
     }
+  },
+
+  updateNextPrayerCountdown() {
+    const now = new Date();
+    let nextPrayer = null;
+    this.prayerTimes.forEach(prayer => {
+      const [hour, minute] = String(prayer.time).split(':').map(Number);
+      if (!Number.isInteger(hour) || hour < 0 || hour > 23 ||
+          !Number.isInteger(minute) || minute < 0 || minute > 59) return;
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute);
+      if (at <= now) at.setDate(at.getDate() + 1);
+      if (!nextPrayer || at < nextPrayer.at) nextPrayer = { ...prayer, at };
+    });
+
+    if (!nextPrayer) {
+      document.getElementById('todayNextPrayerName').textContent = 'Jadwal belum tersedia';
+      document.getElementById('todayNextPrayerClock').textContent = '--:--';
+      document.getElementById('todayNextPrayerTime').textContent = 'Periksa kembali koneksi atau lokasi Anda.';
+      return;
+    }
+
+    const minutesLeft = Math.max(0, Math.ceil((nextPrayer.at.getTime() - now.getTime()) / 60000));
+    const hoursLeft = Math.floor(minutesLeft / 60);
+    const remainingMinutes = minutesLeft % 60;
+    const countdown = hoursLeft
+      ? `Dalam ${hoursLeft} jam${remainingMinutes ? ` ${remainingMinutes} menit` : ''}`
+      : minutesLeft
+        ? `Dalam ${minutesLeft} menit`
+        : 'Kurang dari 1 menit';
+    document.getElementById('todayNextPrayerName').textContent = nextPrayer.name;
+    document.getElementById('todayNextPrayerClock').textContent = nextPrayer.time;
+    document.getElementById('todayNextPrayerTime').textContent = `${countdown} · waktu setempat`;
   },
 
   async setPrayerReminders(enabled) {

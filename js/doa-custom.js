@@ -84,6 +84,8 @@ const DoaCustomModule = {
     });
 
     container.innerHTML = '';
+    document.getElementById('doaSearchResults').textContent =
+      `${list.length} doa ditemukan${keyword ? ` untuk “${keyword}”` : ''}.`;
     if (list.length === 0) {
       container.innerHTML = '<p class="empty-state">Tidak ada doa yang cocok. Ubah kata pencarian atau kategori.</p>';
       return;

@@ -28,11 +28,13 @@ const TrackerKeuanganModule = {
       this.renderFinance();
     });
     document.getElementById('btnExportFinanceCsv').addEventListener('click', () => this.exportFinanceCsv());
-    const targetHomeFilter = document.getElementById('todayTargetFilter');
-    targetHomeFilter.addEventListener('change', () => {
-      this.targetHomeFilter = targetHomeFilter.value;
-      this.renderTargets();
+    document.querySelectorAll('[data-target-home-filter]').forEach(button => {
+      button.addEventListener('click', () => {
+        this.targetHomeFilter = button.dataset.targetHomeFilter;
+        this.renderTargets();
+      });
     });
+    document.getElementById('targetViewFilter').addEventListener('change', () => this.renderTargets());
 
     // Navigasi Kalender
     document.getElementById('calPrevMonth').addEventListener('click', () => {
@@ -225,7 +227,17 @@ const TrackerKeuanganModule = {
     listEl.innerHTML = '';
 
     if (!items.length) {
-      listEl.innerHTML = '<li class="empty-state">Tidak ada agenda kalender hari ini.</li>';
+      const empty = document.createElement('li');
+      empty.className = 'empty-state-card';
+      const icon = document.createElement('span');
+      icon.className = 'empty-state-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '☀';
+      const message = document.createElement('p');
+      message.className = 'empty-state';
+      message.textContent = 'Hari ini belum ada agenda. Gunakan tombol Buka kalender di bawah untuk merencanakan kegiatan.';
+      empty.append(icon, message);
+      listEl.appendChild(empty);
       return;
     }
 
@@ -522,15 +534,31 @@ const TrackerKeuanganModule = {
     const container = document.getElementById('targetListContainer');
     const homeList = document.getElementById('todayTargetList');
     const homeCount = document.getElementById('todayTargetCount');
+    const targetViewFilter = document.getElementById('targetViewFilter');
+    const targetViewSummary = document.getElementById('targetViewSummary');
     const targets = SheetsAPI.state.Target || [];
     const activeTargets = targets.filter(target => !this.isTargetCompleted(target));
+    const completedTargets = targets.filter(target => this.isTargetCompleted(target));
     const today = getTodayISO();
+    const upcomingTargets = activeTargets.filter(target => {
+      const deadline = normalizeDateISO(target.tenggat);
+      return !deadline || deadline >= today;
+    });
     const overdueTargets = activeTargets.filter(target => {
       const deadline = normalizeDateISO(target.tenggat);
       return deadline && deadline < today;
     });
-    document.querySelector('#todayTargetFilter option[value="overdue"]').textContent =
-      `Perlu ditinjau (${overdueTargets.length})`;
+    const homeFilterLabels = {
+      active: `Semua aktif (${activeTargets.length})`,
+      upcoming: `Mendatang (${upcomingTargets.length})`,
+      overdue: `Perlu ditinjau (${overdueTargets.length})`
+    };
+    document.querySelectorAll('[data-target-home-filter]').forEach(button => {
+      const selected = button.dataset.targetHomeFilter === this.targetHomeFilter;
+      button.textContent = homeFilterLabels[button.dataset.targetHomeFilter];
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
     const filteredTargets = activeTargets.filter(target => {
       const deadline = normalizeDateISO(target.tenggat);
       if (this.targetHomeFilter === 'upcoming') return !deadline || deadline >= today;
@@ -541,7 +569,17 @@ const TrackerKeuanganModule = {
     homeCount.textContent = `${activeTargets.length} target aktif`;
     homeList.innerHTML = '';
     if (!activeTargets.length) {
-      homeList.innerHTML = '<li class="empty-state">Belum ada target aktif. Anda dapat menambahkannya di bagian Target.</li>';
+      const empty = document.createElement('li');
+      empty.className = 'empty-state-card';
+      const icon = document.createElement('span');
+      icon.className = 'empty-state-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '◎';
+      const message = document.createElement('p');
+      message.className = 'empty-state';
+      message.textContent = 'Belum ada target aktif. Anda dapat menambahkannya melalui menu Target di Tracker.';
+      empty.append(icon, message);
+      homeList.appendChild(empty);
     } else if (!filteredTargets.length) {
       homeList.innerHTML = `<li class="empty-state">${this.targetHomeFilter === 'overdue'
         ? 'Tidak ada target yang perlu ditinjau. Pertahankan progres baik Anda.'
@@ -572,22 +610,60 @@ const TrackerKeuanganModule = {
       });
     }
 
+    const selectedView = targetViewFilter.value || 'active';
+    const trackerTargets = targets.filter(target => {
+      const completed = this.isTargetCompleted(target);
+      if (selectedView === 'completed') return completed;
+      if (completed) return false;
+      if (selectedView === 'overdue') {
+        const deadline = normalizeDateISO(target.tenggat);
+        return deadline && deadline < today;
+      }
+      return true;
+    });
+    targetViewSummary.textContent =
+      `${activeTargets.length} aktif · ${completedTargets.length} selesai · ${overdueTargets.length} perlu ditinjau`;
+
     container.innerHTML = '';
     if (!targets.length) {
-      container.innerHTML = '<p class="empty-state">Belum ada target terdaftar.</p>';
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent = 'Belum ada target. Tambahkan target baru menggunakan formulir di atas.';
+      container.appendChild(empty);
       return;
     }
 
-    targets.forEach(t => {
-      const dateStr = formatDateLongID(t.tenggat) || 'Tanpa tanggal';
-      container.appendChild(
-        this.createSimpleCard(
-          t.judul || 'Target',
-          `${this.isTargetCompleted(t) ? 'Selesai · ' : ''}Tenggat: ${dateStr}`,
-          'Target',
-          t.id
-        )
+    if (!trackerTargets.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-state';
+      empty.textContent = selectedView === 'completed'
+        ? 'Belum ada target selesai. Setiap langkah yang tuntas akan tersimpan di sini.'
+        : selectedView === 'overdue'
+          ? 'Tidak ada target yang perlu ditinjau. Pertahankan progres baik Anda.'
+          : 'Semua target sudah selesai. Silakan buat target baru jika diperlukan.';
+      container.appendChild(empty);
+      return;
+    }
+
+    trackerTargets.forEach(target => {
+      const completed = this.isTargetCompleted(target);
+      const dateStr = formatDateLongID(target.tenggat) || 'Tanpa tenggat';
+      const card = this.createSimpleCard(
+        target.judul || 'Target',
+        `${completed ? 'Selesai' : 'Aktif'} · Tenggat: ${dateStr}`,
+        'Target',
+        target.id
       );
+      if (!completed) {
+        const completeBtn = document.createElement('button');
+        completeBtn.type = 'button';
+        completeBtn.className = 'btn-secondary sm';
+        completeBtn.textContent = 'Tandai selesai';
+        completeBtn.setAttribute('aria-label', `Tandai ${target.judul || 'target'} selesai`);
+        completeBtn.addEventListener('click', () => this.completeTarget(target.id));
+        card.querySelector('.card-header').appendChild(completeBtn);
+      }
+      container.appendChild(card);
     });
   },
 
@@ -631,8 +707,32 @@ const TrackerKeuanganModule = {
     document.getElementById('finTotalPiutang').textContent = formatRupiah(totalPiutang);
 
     document.getElementById('todayBalance').textContent = formatRupiah(saldo);
-    document.getElementById('todayBudgetPct').textContent = `${budgetPct}% Anggaran`;
+    const budgetBadge = document.getElementById('todayBudgetPct');
+    const budgetTrack = document.getElementById('todayBudgetTrack');
+    const budgetCard = document.querySelector('.today-finance-card');
+    const remainingBudget = budgetLimit - totalOut;
+    const periodDate = new Date(`${month}-01T00:00:00`);
+    const periodLabel = periodDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    document.getElementById('todayFinancePeriod').textContent = periodLabel;
+    document.getElementById('todayBalanceLabel').textContent =
+      saldo >= 0 ? 'Surplus pemasukan bulan ini' : 'Pengeluaran melebihi pemasukan bulan ini';
     document.getElementById('todayBudgetBar').style.width = `${budgetPct}%`;
+    budgetTrack.setAttribute('aria-valuenow', String(budgetPct));
+    budgetTrack.setAttribute('aria-valuetext', `${budgetPct}% dari anggaran bulanan`);
+    const budgetLevel = budgetPct >= 90 ? 'danger' : budgetPct >= 70 ? 'caution' : 'safe';
+    budgetTrack.dataset.level = budgetLevel;
+    budgetCard.dataset.budgetLevel = budgetLevel;
+    const budgetStateText = budgetLevel === 'danger'
+      ? 'Mendekati batas'
+      : budgetLevel === 'caution'
+        ? 'Perlu perhatian'
+        : 'Aman';
+    budgetBadge.textContent = `${budgetPct}% · ${budgetStateText}`;
+    document.getElementById('todayBudgetCaption').textContent =
+      `Pengeluaran ${formatRupiah(totalOut)} dari anggaran ${formatRupiah(budgetLimit)} · ` +
+      (remainingBudget >= 0
+        ? `sisa ${formatRupiah(remainingBudget)}`
+        : `melewati batas ${formatRupiah(Math.abs(remainingBudget))}`);
     document.getElementById('todayCashflowSummary').textContent = `Masuk: ${formatRupiah(totalIn)} · Keluar: ${formatRupiah(totalOut)}`;
     this.renderFinanceCategoryChart(categories, totalOut);
     this.renderFinanceCashflowChart(rows, month);
@@ -705,6 +805,12 @@ const TrackerKeuanganModule = {
     const [year, monthNumber] = month.split('-').map(Number);
     const daysInMonth = new Date(year, monthNumber, 0).getDate();
     const weeks = Array.from({ length: Math.ceil(daysInMonth / 7) }, () => ({ income: 0, expense: 0 }));
+    container.style.setProperty('--finance-cashflow-weeks', String(weeks.length));
+    const periodDate = new Date(year, monthNumber - 1, 1);
+    const periodLabel = periodDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    document.getElementById('financeCashflowPeriodSummary').textContent =
+      `${periodLabel} · seluruh bulan, dibagi menjadi ${weeks.length} rentang pekan`;
+    container.setAttribute('aria-label', `Tren pemasukan dan pengeluaran mingguan pada ${periodLabel}`);
     rows.forEach(row => {
       const date = normalizeDateISO(row.tanggal);
       const day = Number(date.slice(8, 10));
@@ -721,7 +827,7 @@ const TrackerKeuanganModule = {
       const item = document.createElement('div');
       item.className = 'weekly-day';
       item.setAttribute('role', 'listitem');
-      item.setAttribute('aria-label', `Tanggal ${startDay} sampai ${endDay}: pemasukan ${formatRupiah(week.income)}, pengeluaran ${formatRupiah(week.expense)}`);
+      item.setAttribute('aria-label', `Pekan ${index + 1}, tanggal ${startDay} sampai ${endDay}: pemasukan ${formatRupiah(week.income)}, pengeluaran ${formatRupiah(week.expense)}`);
       const bars = document.createElement('div');
       bars.className = 'weekly-bars';
       [
@@ -730,7 +836,9 @@ const TrackerKeuanganModule = {
       ].forEach(series => {
         const bar = document.createElement('span');
         bar.className = series.className;
-        bar.style.height = `${Math.max(2, Math.round(series.amount / maxAmount * 100))}%`;
+        bar.style.height = series.amount > 0
+          ? `${Math.max(3, Math.round(series.amount / maxAmount * 100))}%`
+          : '0%';
         bar.title = `${series.label}: ${formatRupiah(series.amount)}`;
         bar.setAttribute('aria-label', `${series.label} ${formatRupiah(series.amount)}`);
         bars.appendChild(bar);
@@ -738,6 +846,7 @@ const TrackerKeuanganModule = {
       const label = document.createElement('span');
       label.className = 'weekly-day-label';
       label.textContent = `${startDay}–${endDay}`;
+      label.title = `Pekan ${index + 1}, tanggal ${startDay} sampai ${endDay}`;
       item.append(bars, label);
       container.appendChild(item);
     });

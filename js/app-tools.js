@@ -8,7 +8,6 @@ const AppToolsModule = {
     APP_CONFIG.STORAGE_KEYS.QURAN_VERSE_META,
     APP_CONFIG.STORAGE_KEYS.BUDGET_LIMIT,
     'mydaily_theme',
-    'mydaily_guided_dhikr_v1',
     'mydaily_prayer_reminder_lead'
   ],
 

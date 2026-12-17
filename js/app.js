@@ -15,24 +15,90 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Navigasi Bottom Tab Bar
   const navItems = document.querySelectorAll('.nav-item');
   const tabPanels = document.querySelectorAll('.tab-panel');
-  navItems.forEach(btn => {
-    btn.addEventListener('click', () => {
-      navItems.forEach(n => n.classList.remove('active'));
-      tabPanels.forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-      document.getElementById('headerTitle').textContent = btn.dataset.title;
+  const activateSubTab = subId => {
+    if (!subId) return;
+    const subPanel = document.getElementById(subId);
+    const parent = subPanel?.closest('.tab-panel');
+    const subButton = parent?.querySelector(`.sub-tab[data-sub="${subId}"]`);
+    if (!parent || !subButton) return;
+    parent.querySelectorAll('.sub-tab').forEach(button => {
+      button.classList.remove('active');
+      button.setAttribute('aria-selected', 'false');
+      button.tabIndex = -1;
+    });
+    parent.querySelectorAll('.sub-panel').forEach(panel => panel.classList.remove('active'));
+    subButton.classList.add('active');
+    subButton.setAttribute('aria-selected', 'true');
+    subButton.tabIndex = 0;
+    if (!subButton.id) subButton.id = `${subId}-tab`;
+    subPanel.setAttribute('role', 'tabpanel');
+    subPanel.setAttribute('aria-labelledby', subButton.id);
+    subPanel.classList.add('active');
+    subButton.scrollIntoView({ block: 'nearest', inline: 'center' });
+  };
+  const activateTab = (tabId, subId) => {
+    const navButton = Array.from(navItems).find(button => button.dataset.tab === tabId);
+    const panel = document.getElementById(`tab-${tabId}`);
+    if (!navButton || !panel) return;
+    navItems.forEach(button => {
+      button.classList.remove('active');
+      button.removeAttribute('aria-current');
+    });
+    tabPanels.forEach(tabPanel => tabPanel.classList.remove('active'));
+    navButton.classList.add('active');
+    navButton.setAttribute('aria-current', 'page');
+    panel.classList.add('active');
+    document.getElementById('headerTitle').textContent = navButton.dataset.title;
+    if (subId) activateSubTab(subId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  navItems.forEach(button => {
+    button.addEventListener('click', () => activateTab(button.dataset.tab));
+    if (button.classList.contains('active')) button.setAttribute('aria-current', 'page');
+  });
+
+  document.querySelectorAll('.sub-tab').forEach(subButton => {
+    const tabList = subButton.closest('.sub-nav');
+    tabList?.setAttribute('role', 'tablist');
+    tabList?.setAttribute('aria-orientation', 'horizontal');
+    subButton.setAttribute('role', 'tab');
+    subButton.setAttribute('aria-selected', String(subButton.classList.contains('active')));
+    subButton.tabIndex = subButton.classList.contains('active') ? 0 : -1;
+    if (!subButton.id) subButton.id = `${subButton.dataset.sub}-tab`;
+    const subPanel = document.getElementById(subButton.dataset.sub);
+    if (subPanel) {
+      subPanel.setAttribute('role', 'tabpanel');
+      subPanel.setAttribute('aria-labelledby', subButton.id);
+    }
+    subButton.addEventListener('click', () => activateSubTab(subButton.dataset.sub));
+    subButton.addEventListener('keydown', event => {
+      const buttons = Array.from(tabList.querySelectorAll('.sub-tab'));
+      const index = buttons.indexOf(subButton);
+      let nextIndex = index;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % buttons.length;
+      else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + buttons.length) % buttons.length;
+      else if (event.key === 'Home') nextIndex = 0;
+      else if (event.key === 'End') nextIndex = buttons.length - 1;
+      else return;
+      event.preventDefault();
+      buttons[nextIndex].focus();
+      activateSubTab(buttons[nextIndex].dataset.sub);
     });
   });
 
-  // Navigasi Sub-Tab
-  document.querySelectorAll('.sub-tab').forEach(subBtn => {
-    subBtn.addEventListener('click', () => {
-      const parent = subBtn.closest('.tab-panel');
-      parent.querySelectorAll('.sub-tab').forEach(b => b.classList.remove('active'));
-      parent.querySelectorAll('.sub-panel').forEach(p => p.classList.remove('active'));
-      subBtn.classList.add('active');
-      parent.querySelector(`#${subBtn.dataset.sub}`).classList.add('active');
+  document.querySelectorAll('[data-shortcut-tab]').forEach(button => {
+    button.addEventListener('click', () => {
+      activateTab(button.dataset.shortcutTab, button.dataset.shortcutSub);
+      const focusTarget = button.dataset.shortcutTab === 'keuangan'
+        ? document.getElementById('finJenis')
+        : button.dataset.shortcutSub === 'tr-habit'
+          ? document.getElementById('habitDatePicker')
+          : button.dataset.shortcutSub === 'tr-kalender'
+            ? document.getElementById('calJudul')
+            : button.dataset.shortcutSub === 'tr-target'
+              ? document.getElementById('targetJudul')
+              : null;
+      window.setTimeout(() => focusTarget?.focus(), 150);
     });
   });
 
@@ -83,6 +149,44 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   window.updateAdminUiState = updateAdminUiState;
+
+  const updateSyncIndicator = () => {
+    const badge = document.getElementById('syncStatusBadge');
+    if (!badge) return;
+    const pendingCount = SheetsAPI.getOutbox().length;
+    let state;
+    let label;
+    if (!navigator.onLine) {
+      state = 'offline';
+      label = 'Offline';
+    } else if (pendingCount) {
+      state = 'waiting';
+      label = `${pendingCount} tertunda`;
+    } else if (SheetsAPI.isSyncing) {
+      state = 'syncing';
+      label = 'Menyinkronkan';
+    } else if (!getApiUrl()) {
+      state = 'disconnected';
+      label = 'Belum tersambung';
+    } else if (SheetsAPI.isSynced) {
+      state = 'synced';
+      label = 'Tersinkron';
+    } else {
+      state = 'disconnected';
+      label = 'Belum sinkron';
+    }
+    badge.dataset.state = state;
+    badge.textContent = label;
+    badge.title = pendingCount
+      ? `${pendingCount} perubahan menunggu sinkronisasi`
+      : `Status sinkronisasi: ${label}`;
+    badge.setAttribute('aria-label', badge.title);
+  };
+  window.updateSyncIndicator = updateSyncIndicator;
+  window.addEventListener('mydaily-sync-change', updateSyncIndicator);
+  window.addEventListener('mydaily-outbox-change', updateSyncIndicator);
+  window.addEventListener('online', updateSyncIndicator);
+  window.addEventListener('offline', updateSyncIndicator);
 
   // Modal Pengaturan URL & PIN Edit
   const modal = document.getElementById('settingsModal');
@@ -191,6 +295,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Inisialisasi Modul
   SheetsAPI.loadCache();
   SheetsAPI.initOutbox();
+  updateSyncIndicator();
   AppToolsModule.init();
   DoaCustomModule.init();
   TrackerKeuanganModule.init();

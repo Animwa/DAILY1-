@@ -6,8 +6,6 @@ dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', mea
     wellness: { targetMl: 2000, days: {} }
   },
   dhikrSyncTimers: {},
-  guidedDhikrSession: { date: '', period: 'pagi', index: 0, count: 0 },
-  guidedDhikrSessions: {},
   dhikrHistoryLimit: 14,
   ibadahHistoryLimit: 30,
   wellnessHistoryLimit: 14,
@@ -16,6 +14,10 @@ dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', mea
     this.load();
     this.mergeIbadahSheetRows(SheetsAPI.state['Progres Ibadah'] || []);
     this.renderCustomDhikrOptions();
+    document.getElementById('dhikrSearchInput').addEventListener('input', () => {
+      this.filterDhikrOptions();
+      this.renderCustomDhikrList();
+    });
     this.bindDhikr();
     this.bindCustomDhikrAdmin();
     this.bindCycle();
@@ -246,7 +248,6 @@ load() {
     this.renderCycleDate(TrackerKeuanganModule.selectedDate);
     this.renderIbadahHistory();
     this.renderWellness();
-    this.renderGuidedDhikr();
   },
 
   renderCustomDhikrOptions() {
@@ -265,18 +266,42 @@ load() {
     const selectedExists = Array.from(select.options).some(option => option.value === this.state.dhikr.selected);
     if (!selectedExists) this.state.dhikr.selected = 'subhanallah';
     select.value = this.state.dhikr.selected;
+    this.filterDhikrOptions();
+  },
+
+  filterDhikrOptions() {
+    const select = document.getElementById('dhikrSelect');
+    const keyword = document.getElementById('dhikrSearchInput').value.trim().toLocaleLowerCase();
+    Array.from(select.options).forEach(option => {
+      const matches = !keyword || option.textContent.toLocaleLowerCase().includes(keyword);
+      option.hidden = !matches && option.value !== select.value;
+    });
   },
 
   renderCustomDhikrList() {
     const container = document.getElementById('customDhikrList');
     if (!container) return;
     const entries = Array.isArray(SheetsAPI.state.DzikirCustom) ? SheetsAPI.state.DzikirCustom : [];
+    const keyword = document.getElementById('dhikrSearchInput').value.trim().toLocaleLowerCase();
+    const filteredEntries = entries.filter(entry =>
+      [entry.nama, entry.arab, entry.latin, entry.arti]
+        .some(value => String(value || '').toLocaleLowerCase().includes(keyword))
+    );
+    const optionCount = Array.from(document.getElementById('dhikrSelect').options)
+      .filter(option => !keyword || option.textContent.toLocaleLowerCase().includes(keyword)).length;
+    document.getElementById('dhikrSearchResults').textContent =
+      `${optionCount} pilihan dzikir cocok · ${filteredEntries.length} dzikir bersama ditampilkan` +
+      (keyword ? ` untuk “${keyword}”.` : '.');
     container.innerHTML = '';
     if (!entries.length) {
       container.innerHTML = '<p class="empty-state">Belum ada dzikir bersama. Admin dapat menambahkannya setelah tersambung ke Sheets.</p>';
       return;
     }
-    entries.forEach(entry => {
+    if (!filteredEntries.length) {
+      container.innerHTML = '<p class="empty-state">Tidak ada dzikir yang cocok. Coba kata kunci lain.</p>';
+      return;
+    }
+    filteredEntries.forEach(entry => {
       const card = document.createElement('article');
       card.className = 'recap-day-card';
       const title = document.createElement('strong');
@@ -708,140 +733,7 @@ load() {
       this.dhikrHistoryLimit += 14;
       this.renderDhikrHistory();
     });
-    this.bindGuidedDhikr();
     this.renderDhikr();
-  },
-
-  getGuidedDhikrSteps() {
-    return [
-      { name: 'Tasbih', arabic: 'سُبْحَانَ اللَّهِ', latin: 'Subhanallah', meaning: 'Mahasuci Allah.', target: 33 },
-      { name: 'Tahmid', arabic: 'الْحَمْدُ لِلَّهِ', latin: 'Alhamdulillah', meaning: 'Segala puji bagi Allah.', target: 33 },
-      { name: 'Takbir', arabic: 'اللَّهُ أَكْبَرُ', latin: 'Allahu Akbar', meaning: 'Allah Mahabesar.', target: 33 },
-      { name: 'Istighfar', arabic: 'أَسْتَغْفِرُ اللَّهَ', latin: 'Astaghfirullah', meaning: 'Aku memohon ampun kepada Allah.', target: 100 },
-      { name: 'Tahlil', arabic: 'لَا إِلَٰهَ إِلَّا اللَّهُ', latin: 'Laa ilaaha illallah', meaning: 'Tiada sesembahan yang berhak disembah selain Allah.', target: 100 }
-    ];
-  },
-
-  bindGuidedDhikr() {
-    try {
-      const saved = JSON.parse(localStorage.getItem('mydaily_guided_dhikr_v1') || 'null');
-      if (saved && saved.date === getTodayISO()) {
-        if (saved.sessions && typeof saved.sessions === 'object') {
-          this.guidedDhikrSessions = saved.sessions;
-        } else if (['pagi', 'petang'].includes(saved.period)) {
-          this.guidedDhikrSessions[saved.period] = { index: saved.index, count: saved.count };
-        }
-        if (['pagi', 'petang'].includes(saved.selectedPeriod || saved.period)) {
-          this.guidedDhikrSession.period = saved.selectedPeriod || saved.period;
-        }
-      }
-    } catch (error) {
-      showToast(`Progres rutinitas dzikir tidak dapat dibaca: ${error.message}`);
-    }
-
-    const period = document.getElementById('guidedDhikrPeriod');
-    period.value = this.guidedDhikrSession.period;
-    this.restoreGuidedDhikrSession(period.value);
-    period.addEventListener('change', () => {
-      this.saveGuidedDhikr();
-      this.restoreGuidedDhikrSession(period.value);
-      this.saveGuidedDhikr();
-      this.renderGuidedDhikr();
-    });
-    document.getElementById('btnGuidedDhikrCount').addEventListener('click', () => {
-      const step = this.getGuidedDhikrSteps()[this.guidedDhikrSession.index];
-      if (!step || this.guidedDhikrSession.count >= step.target) return;
-      this.guidedDhikrSession.count += 1;
-      this.saveGuidedDhikr();
-      this.renderGuidedDhikr();
-      if (typeof navigator.vibrate === 'function') navigator.vibrate(18);
-    });
-    document.getElementById('btnGuidedDhikrNext').addEventListener('click', () => {
-      const step = this.getGuidedDhikrSteps()[this.guidedDhikrSession.index];
-      if (!step || this.guidedDhikrSession.count < step.target) {
-        showToast('Selesaikan target hitungan sebelum melanjutkan.');
-        return;
-      }
-      this.guidedDhikrSession.index += 1;
-      this.guidedDhikrSession.count = 0;
-      this.saveGuidedDhikr();
-      this.renderGuidedDhikr();
-    });
-    document.getElementById('btnGuidedDhikrReset').addEventListener('click', () => {
-      if (!window.confirm('Ulangi rutinitas dzikir hari ini?')) return;
-      this.guidedDhikrSession = {
-        date: getTodayISO(),
-        period: period.value,
-        index: 0,
-        count: 0
-      };
-      this.guidedDhikrSessions[period.value] = { index: 0, count: 0 };
-      this.saveGuidedDhikr();
-      this.renderGuidedDhikr();
-    });
-    this.renderGuidedDhikr();
-  },
-
-  saveGuidedDhikr() {
-    this.guidedDhikrSession.date = getTodayISO();
-    this.guidedDhikrSessions[this.guidedDhikrSession.period] = {
-      index: this.guidedDhikrSession.index,
-      count: this.guidedDhikrSession.count
-    };
-    try {
-      localStorage.setItem('mydaily_guided_dhikr_v1', JSON.stringify({
-        date: this.guidedDhikrSession.date,
-        selectedPeriod: this.guidedDhikrSession.period,
-        sessions: this.guidedDhikrSessions
-      }));
-    } catch (error) {
-      showToast(`Progres rutinitas dzikir tidak dapat disimpan: ${error.message}`);
-    }
-  },
-
-  restoreGuidedDhikrSession(period) {
-    const saved = this.guidedDhikrSessions[period] || {};
-    this.guidedDhikrSession = {
-      date: getTodayISO(),
-      period,
-      index: Number.isInteger(saved.index) && saved.index >= 0 &&
-        saved.index <= this.getGuidedDhikrSteps().length ? saved.index : 0,
-      count: Number.isInteger(saved.count) && saved.count >= 0 ? saved.count : 0
-    };
-  },
-
-  renderGuidedDhikr() {
-    const session = this.guidedDhikrSession;
-    if (session.date !== getTodayISO()) {
-      this.guidedDhikrSessions = {};
-      this.restoreGuidedDhikrSession(session.period);
-      this.saveGuidedDhikr();
-    }
-    const steps = this.getGuidedDhikrSteps();
-    const step = steps[session.index];
-    const current = document.getElementById('guidedDhikrCurrent');
-    current.replaceChildren();
-    const title = document.createElement('strong');
-    title.textContent = step ? `${session.index + 1}/${steps.length} · ${step.name}` : 'Rutinitas selesai';
-    current.appendChild(title);
-    if (step) {
-      const arabic = document.createElement('p');
-      arabic.className = 'arabic-text sm';
-      arabic.dir = 'rtl';
-      arabic.textContent = step.arabic;
-      const latin = document.createElement('p');
-      latin.className = 'latin-text';
-      latin.textContent = step.latin;
-      const meaning = document.createElement('p');
-      meaning.className = 'card-sub';
-      meaning.textContent = step.meaning;
-      const count = document.createElement('p');
-      count.className = 'badge';
-      count.textContent = `${session.count} dari ${step.target}`;
-      current.append(arabic, latin, meaning, count);
-    }
-    document.getElementById('btnGuidedDhikrCount').disabled = !step || session.count >= step.target;
-    document.getElementById('btnGuidedDhikrNext').disabled = !step || session.count < step.target;
   },
 
   setDhikrTarget(target) {
