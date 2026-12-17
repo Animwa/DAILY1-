@@ -85,6 +85,9 @@ html {
 .topbar-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
   gap: 8px;
 }
 
@@ -261,14 +264,14 @@ html {
 
 .today-overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(14rem, 0.85fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(10px, 1.1vw, 16px);
 }
 
 .today-overview > .card {
   justify-content: center;
-  min-height: 148px;
-  padding: clamp(18px, 2vw, 28px);
+  min-height: 132px;
+  padding: clamp(10px, 2vw, 24px);
 }
 
 .today-prayer-card {
@@ -302,12 +305,31 @@ html {
   align-self: flex-start;
 }
 
-.today-finance-card[data-budget-level="caution"] #todayBudgetBar {
-  background: var(--warning);
+.finance-summary-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.today-finance-card[data-budget-level="danger"] #todayBudgetBar {
-  background: var(--red);
+.finance-summary-totals > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+
+.finance-summary-totals span {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.finance-summary-totals strong {
+  overflow-wrap: anywhere;
+  font-size: clamp(0.82rem, 2.4vw, 1rem);
 }
 
 .stack {
@@ -333,6 +355,26 @@ html {
   z-index: 15;
   background: var(--surface-alt);
   box-shadow: 0 6px 12px rgba(24, 32, 29, 0.08);
+}
+
+#tab-tracker > .sub-nav {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#tab-tracker > .sub-nav::-webkit-scrollbar {
+  display: none;
+}
+
+#tab-tracker > .sub-nav .sub-tab {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
 }
 
 .sub-tab {
@@ -975,21 +1017,24 @@ textarea::placeholder {
 
 .target-filter-buttons {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 .target-filter-button {
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 38px;
-  padding: 7px 12px;
+  padding: 7px clamp(4px, 1vw, 10px);
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-alt);
   color: var(--text-muted);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: clamp(0.64rem, 2.5vw, 0.78rem);
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .target-filter-button.active,
@@ -1530,7 +1575,7 @@ select {
 }
 
 .finance-cashflow-chart {
-  grid-template-columns: repeat(var(--finance-cashflow-weeks, 5), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--finance-cashflow-days, 7), minmax(0, 1fr));
   min-height: 0;
   padding: 8px 0;
 }
@@ -1655,15 +1700,10 @@ html[data-theme="dark"] .toast {
 
 @media (max-width: 480px) {
   .today-overview {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .today-overview > .card {
-    min-height: 120px;
-  }
-  .sync-status {
-    min-height: 30px;
-    padding-inline: 7px;
-    font-size: 0.64rem;
+    min-height: 112px;
   }
   #tab-ibadah > .sub-nav,
   #tab-tracker > .sub-nav {

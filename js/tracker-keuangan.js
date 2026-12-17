@@ -6,6 +6,7 @@ const TrackerKeuanganModule = {
   habitSelectedMonth: getCurrentMonthISO(),
   financeSelectedMonth: getCurrentMonthISO(),
   financeVisibleCount: 20,
+  financeCashflowWeek: Math.ceil(new Date().getDate() / 7),
   targetHomeFilter: 'active',
   editingHabitId: null,
 
@@ -21,6 +22,11 @@ const TrackerKeuanganModule = {
         ? financeMonthPicker.value
         : getCurrentMonthISO();
       this.financeVisibleCount = 20;
+      this.financeCashflowWeek = 1;
+      this.renderFinance();
+    });
+    document.getElementById('financeCashflowWeekFilter').addEventListener('change', event => {
+      this.financeCashflowWeek = Number(event.target.value) || 1;
       this.renderFinance();
     });
     document.getElementById('btnFinanceLoadMore').addEventListener('click', () => {
@@ -698,42 +704,15 @@ const TrackerKeuanganModule = {
       else if (r.jenis === 'piutang') totalPiutang += nom;
     });
 
-    const saldo = totalIn - totalOut;
-    const budgetLimit = getBudgetLimit();
-    const budgetPct = budgetLimit > 0 ? Math.min(100, Math.round((totalOut / budgetLimit) * 100)) : 0;
-
     document.getElementById('finTotalIn').textContent = formatRupiah(totalIn);
     document.getElementById('finTotalOut').textContent = formatRupiah(totalOut);
     document.getElementById('finTotalPiutang').textContent = formatRupiah(totalPiutang);
 
-    document.getElementById('todayBalance').textContent = formatRupiah(saldo);
-    const budgetBadge = document.getElementById('todayBudgetPct');
-    const budgetTrack = document.getElementById('todayBudgetTrack');
-    const budgetCard = document.querySelector('.today-finance-card');
-    const remainingBudget = budgetLimit - totalOut;
     const periodDate = new Date(`${month}-01T00:00:00`);
     const periodLabel = periodDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
     document.getElementById('todayFinancePeriod').textContent = periodLabel;
-    document.getElementById('todayBalanceLabel').textContent =
-      saldo >= 0 ? 'Surplus pemasukan bulan ini' : 'Pengeluaran melebihi pemasukan bulan ini';
-    document.getElementById('todayBudgetBar').style.width = `${budgetPct}%`;
-    budgetTrack.setAttribute('aria-valuenow', String(budgetPct));
-    budgetTrack.setAttribute('aria-valuetext', `${budgetPct}% dari anggaran bulanan`);
-    const budgetLevel = budgetPct >= 90 ? 'danger' : budgetPct >= 70 ? 'caution' : 'safe';
-    budgetTrack.dataset.level = budgetLevel;
-    budgetCard.dataset.budgetLevel = budgetLevel;
-    const budgetStateText = budgetLevel === 'danger'
-      ? 'Mendekati batas'
-      : budgetLevel === 'caution'
-        ? 'Perlu perhatian'
-        : 'Aman';
-    budgetBadge.textContent = `${budgetPct}% · ${budgetStateText}`;
-    document.getElementById('todayBudgetCaption').textContent =
-      `Pengeluaran ${formatRupiah(totalOut)} dari anggaran ${formatRupiah(budgetLimit)} · ` +
-      (remainingBudget >= 0
-        ? `sisa ${formatRupiah(remainingBudget)}`
-        : `melewati batas ${formatRupiah(Math.abs(remainingBudget))}`);
-    document.getElementById('todayCashflowSummary').textContent = `Masuk: ${formatRupiah(totalIn)} · Keluar: ${formatRupiah(totalOut)}`;
+    document.getElementById('todayFinanceIncome').textContent = formatRupiah(totalIn);
+    document.getElementById('todayFinanceExpense').textContent = formatRupiah(totalOut);
     this.renderFinanceCategoryChart(categories, totalOut);
     this.renderFinanceCashflowChart(rows, month);
 
@@ -801,38 +780,57 @@ const TrackerKeuanganModule = {
 
   renderFinanceCashflowChart(rows, month) {
     const container = document.getElementById('financeCashflowChart');
+    const weekFilter = document.getElementById('financeCashflowWeekFilter');
     container.replaceChildren();
     const [year, monthNumber] = month.split('-').map(Number);
     const daysInMonth = new Date(year, monthNumber, 0).getDate();
-    const weeks = Array.from({ length: Math.ceil(daysInMonth / 7) }, () => ({ income: 0, expense: 0 }));
-    container.style.setProperty('--finance-cashflow-weeks', String(weeks.length));
+    const weekCount = Math.ceil(daysInMonth / 7);
+    const selectedWeek = Math.min(Math.max(1, this.financeCashflowWeek), weekCount);
+    this.financeCashflowWeek = selectedWeek;
+    weekFilter.replaceChildren();
+    for (let week = 1; week <= weekCount; week += 1) {
+      const option = document.createElement('option');
+      option.value = String(week);
+      option.textContent = `Pekan ${week}`;
+      weekFilter.appendChild(option);
+    }
+    weekFilter.value = String(selectedWeek);
+    const startDay = (selectedWeek - 1) * 7 + 1;
+    const endDay = Math.min(daysInMonth, startDay + 6);
+    const days = Array.from({ length: endDay - startDay + 1 }, (_, index) => ({
+      day: startDay + index,
+      income: 0,
+      expense: 0
+    }));
+    const dayByNumber = new Map(days.map(day => [day.day, day]));
+    container.style.setProperty('--finance-cashflow-days', String(days.length));
     const periodDate = new Date(year, monthNumber - 1, 1);
     const periodLabel = periodDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
     document.getElementById('financeCashflowPeriodSummary').textContent =
-      `${periodLabel} · seluruh bulan, dibagi menjadi ${weeks.length} rentang pekan`;
-    container.setAttribute('aria-label', `Tren pemasukan dan pengeluaran mingguan pada ${periodLabel}`);
+      `${periodLabel} · Pekan ${selectedWeek}, tanggal ${startDay}–${endDay}`;
+    container.setAttribute('aria-label', `Tren pemasukan dan pengeluaran harian, Pekan ${selectedWeek} pada ${periodLabel}`);
     rows.forEach(row => {
       const date = normalizeDateISO(row.tanggal);
       const day = Number(date.slice(8, 10));
       if (!Number.isInteger(day) || day < 1 || day > daysInMonth) return;
-      const week = weeks[Math.floor((day - 1) / 7)];
+      const dailyTotal = dayByNumber.get(day);
+      if (!dailyTotal) return;
       const amount = Math.max(0, Number(row.nominal) || 0);
-      if (row.jenis === 'masuk') week.income += amount;
-      else if (row.jenis === 'keluar') week.expense += amount;
+      if (row.jenis === 'masuk') dailyTotal.income += amount;
+      else if (row.jenis === 'keluar') dailyTotal.expense += amount;
     });
-    const maxAmount = Math.max(1, ...weeks.flatMap(week => [week.income, week.expense]));
-    weeks.forEach((week, index) => {
-      const startDay = index * 7 + 1;
-      const endDay = Math.min(daysInMonth, startDay + 6);
+    const maxAmount = Math.max(1, ...days.flatMap(day => [day.income, day.expense]));
+    days.forEach(day => {
+      const weekday = new Date(year, monthNumber - 1, day.day).toLocaleDateString('id-ID', { weekday: 'short' });
       const item = document.createElement('div');
       item.className = 'weekly-day';
       item.setAttribute('role', 'listitem');
-      item.setAttribute('aria-label', `Pekan ${index + 1}, tanggal ${startDay} sampai ${endDay}: pemasukan ${formatRupiah(week.income)}, pengeluaran ${formatRupiah(week.expense)}`);
+      item.setAttribute('aria-label', `${weekday}, ${day.day} ${periodLabel}: pemasukan ${formatRupiah(day.income)}, pengeluaran ${formatRupiah(day.expense)}`);
       const bars = document.createElement('div');
       bars.className = 'weekly-bars';
       [
-        { amount: week.income, label: 'Pemasukan', className: 'weekly-bar' },
-        { amount: week.expense, label: 'Pengeluaran', className: 'weekly-bar outflow' }
+        { amount: day.income, label: 'Pemasukan', className: 'weekly-bar' },
+        { amount: day.expense, label: 'Pengeluaran', className: 'weekly-bar outflow' }
       ].forEach(series => {
         const bar = document.createElement('span');
         bar.className = series.className;
@@ -845,8 +843,8 @@ const TrackerKeuanganModule = {
       });
       const label = document.createElement('span');
       label.className = 'weekly-day-label';
-      label.textContent = `${startDay}–${endDay}`;
-      label.title = `Pekan ${index + 1}, tanggal ${startDay} sampai ${endDay}`;
+      label.textContent = `${day.day} ${weekday}`;
+      label.title = `${weekday}, ${day.day} ${periodLabel}`;
       item.append(bars, label);
       container.appendChild(item);
     });

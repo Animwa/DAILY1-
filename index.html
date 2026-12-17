@@ -29,8 +29,7 @@
       </div>
       <div class="topbar-actions">
         <button type="button" class="icon-btn" id="btnThemeToggle" title="Ganti tema" aria-label="Ganti tema">◐</button>
-        <span class="sync-status" id="syncStatusBadge" data-state="offline" role="status" aria-live="polite" aria-label="Status sinkronisasi">Offline</span>
-        <button type="button" class="icon-btn" id="btnSync" title="Sinkronkan Data" aria-label="Sinkronkan">↻</button>
+        <button type="button" class="btn-secondary sm" id="btnSync" title="Muat data terbaru" aria-label="Muat data">↻ Muat Data</button>
         <button type="button" class="btn-secondary sm hidden" id="btnAdminLogout">Keluar Admin</button>
         <button type="button" class="icon-btn hidden" id="btnSettings" title="Pengaturan URL & PIN" aria-label="Pengaturan">⚙</button>
       </div>
@@ -76,15 +75,11 @@
                 <span class="card-label">Ringkasan Keuangan</span>
                 <p class="card-sub" id="todayFinancePeriod">Bulan ini</p>
               </div>
-              <span class="badge budget-status" id="todayBudgetPct">Anggaran</span>
             </div>
-            <div class="metric-lg" id="todayBalance">Rp 0</div>
-            <p class="card-sub" id="todayBalanceLabel">Selisih pemasukan dan pengeluaran</p>
-            <div class="progress-track" id="todayBudgetTrack" role="progressbar" aria-label="Penggunaan anggaran" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <div class="progress-fill" id="todayBudgetBar"></div>
+            <div class="finance-summary-totals" id="todayCashflowSummary">
+              <div><span>Masuk</span><strong id="todayFinanceIncome">Rp 0</strong></div>
+              <div><span>Keluar</span><strong id="todayFinanceExpense">Rp 0</strong></div>
             </div>
-            <p class="card-sub" id="todayBudgetCaption">Memuat ringkasan anggaran...</p>
-            <p class="card-sub" id="todayCashflowSummary">Masuk: Rp 0 · Keluar: Rp 0</p>
             <button type="button" class="text-btn" data-shortcut-tab="keuangan" aria-label="Lihat rincian keuangan">Lihat rincian keuangan →</button>
           </article>
 
@@ -585,9 +580,11 @@
         </article>
         <article class="card">
           <h2 class="section-title">Tren arus kas mingguan</h2>
+          <label class="field-label" for="financeCashflowWeekFilter">Pilih pekan dalam bulan</label>
+          <select id="financeCashflowWeekFilter" class="input" aria-label="Pilih pekan dalam bulan"></select>
           <p class="card-sub" id="financeCashflowPeriodSummary"></p>
           <div id="financeCashflowChart" class="weekly-chart finance-cashflow-chart" role="list" aria-label="Tren pemasukan dan pengeluaran mingguan"></div>
-          <p class="card-sub">Hijau: pemasukan · Merah: pengeluaran. Setiap batang merangkum hingga 7 hari dalam bulan.</p>
+          <p class="card-sub">Hijau: pemasukan · Merah: pengeluaran. Grafik menampilkan nilai setiap hari pada pekan yang dipilih.</p>
         </article>
         <button type="button" class="btn-secondary" id="btnExportFinanceCsv">Ekspor transaksi periode ini ke CSV</button>
 
