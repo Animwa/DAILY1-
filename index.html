@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MyDaily" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://api.open-meteo.com https://api.aladhan.com https://api.alquran.cloud; img-src 'self' data: https:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; media-src 'self' data: https://cdn.islamic.network; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://api.open-meteo.com https://api.aladhan.com https://api.alquran.cloud; img-src 'self' data: https:;" />
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <title>MyDaily — Personal Mobile Hub</title>
@@ -28,6 +28,7 @@
         <h1 class="topbar-title" id="headerTitle">Beranda</h1>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="btnThemeToggle" title="Ganti tema" aria-label="Ganti tema">◐</button>
         <button type="button" class="icon-btn" id="btnSync" title="Sinkronkan Data" aria-label="Sinkronkan">↻</button>
         <button type="button" class="btn-secondary sm hidden" id="btnAdminLogout">Keluar Admin</button>
         <button type="button" class="icon-btn hidden" id="btnSettings" title="Pengaturan URL & PIN" aria-label="Pengaturan">⚙</button>
@@ -84,15 +85,22 @@
           </ul>
         </article>
 
-        <article class="card">
-          <div class="card-header">
-            <span class="card-label">Target Aktif</span>
-            <span class="badge" id="todayTargetCount">0 target</span>
-          </div>
+        <details class="card target-home-card">
+          <summary class="card-header target-home-summary">
+            <span class="card-label">Fokus &amp; Target</span>
+            <span class="badge" id="todayTargetCount">0 target aktif</span>
+          </summary>
+          <p class="card-sub target-home-hint">Daftar target disimpan ringkas di Beranda. Buka saat Anda ingin meninjau progres.</p>
+          <label class="field-label" for="todayTargetFilter">Tampilkan</label>
+          <select id="todayTargetFilter" class="input target-home-filter">
+            <option value="active">Semua target aktif</option>
+            <option value="upcoming">Target mendatang</option>
+            <option value="overdue">Perlu ditinjau</option>
+          </select>
           <ul class="clean-list" id="todayTargetList">
-            <li class="empty-state">Belum ada target terdaftar.</li>
+            <li class="empty-state">Belum ada target aktif.</li>
           </ul>
-        </article>
+        </details>
       </section>
 
       <!-- TAB 2: IBADAH -->
@@ -114,6 +122,7 @@
               <button type="button" class="btn-secondary" id="btnToggleTranslation" aria-pressed="true">Terjemahan: On</button>
             </div>
             <p class="card-sub" id="quranIndexStatus">Memuat daftar surat...</p>
+            <p class="card-sub">Audio per ayat: Mishary Rashid Alafasy melalui AlQuran Cloud; audio memerlukan koneksi internet.</p>
           </div>
           <div id="quranContainer" class="stack"></div>
         </div>
@@ -157,6 +166,7 @@
           <div class="card">
             <h2 class="section-title">Riwayat progres & sesi harian</h2>
             <div id="ibadahProgressHistory" class="stack"></div>
+            <button type="button" class="btn-secondary hidden" id="btnIbadahHistoryMore">Muat lebih banyak</button>
           </div>
         </div>
 
@@ -227,6 +237,24 @@
           <article class="card">
             <h2 class="section-title">Riwayat dzikir harian</h2>
             <div id="dhikrHistory" class="stack"></div>
+            <button type="button" class="btn-secondary hidden" id="btnDhikrHistoryMore">Muat lebih banyak</button>
+          </article>
+          <article class="card" id="guidedDhikrCard">
+            <h2 class="section-title">Rutinitas dzikir terpandu</h2>
+            <p class="card-sub">Rangkaian dzikir ringkas memakai bacaan dasar yang tersedia di tasbih. Hitungan dapat disesuaikan melalui langkah rutinitas.</p>
+            <div class="form-row">
+              <label class="field-label" for="guidedDhikrPeriod">Waktu rutinitas</label>
+              <select id="guidedDhikrPeriod" class="input">
+                <option value="pagi">Pagi</option>
+                <option value="petang">Petang</option>
+              </select>
+            </div>
+            <div id="guidedDhikrCurrent" class="recap-day-card" aria-live="polite"></div>
+            <div class="form-row">
+              <button type="button" class="btn-secondary" id="btnGuidedDhikrCount">Tambah hitungan</button>
+              <button type="button" class="btn-primary" id="btnGuidedDhikrNext">Lanjutkan</button>
+              <button type="button" class="text-btn" id="btnGuidedDhikrReset">Ulangi rutinitas</button>
+            </div>
           </article>
         </div>
 
@@ -303,6 +331,19 @@
               <button type="button" class="text-btn" id="btnDetectGPS">Perbarui GPS</button>
             </div>
             <ul class="clean-list" id="prayerScheduleList"></ul>
+            <label class="toggle-row">
+              <input type="checkbox" id="prayerReminderToggle" />
+              Pengingat waktu sholat saat aplikasi terbuka
+            </label>
+            <div class="form-row">
+              <label class="field-label" for="prayerReminderLead">Ingatkan</label>
+              <select id="prayerReminderLead" class="input">
+                <option value="0">Saat waktu sholat</option>
+                <option value="5">5 menit sebelumnya</option>
+                <option value="10">10 menit sebelumnya</option>
+              </select>
+            </div>
+            <p class="card-sub">Notifikasi browser mungkin tidak berjalan jika aplikasi ditutup atau perangkat membatasi aktivitas latar belakang.</p>
           </article>
         </div>
       </section>
@@ -402,6 +443,11 @@
             <button type="button" class="btn-secondary sm" id="btnAddWater">+250 ml</button>
             <button type="submit" class="btn-primary">Simpan progres air</button>
           </form>
+          <article class="card">
+            <h2 class="section-title">Tren 7 hari</h2>
+            <div id="wellnessWeeklyChart" class="weekly-chart" role="list" aria-label="Grafik konsumsi air dan jam tidur selama 7 hari"></div>
+            <p class="card-sub">Batang hijau: air minum (ml); batang biru: tidur (jam). Hari tanpa catatan ditampilkan sebagai nol.</p>
+          </article>
           <form id="formExercise" class="card">
             <h2 class="section-title">Catat olahraga</h2>
             <label class="field-label" for="exerciseType">Jenis olahraga</label>
@@ -441,6 +487,7 @@
           <div class="card">
             <h2 class="section-title">Sudah ngapain saja?</h2>
             <div id="wellnessHistory" class="stack"></div>
+            <button type="button" class="btn-secondary hidden" id="btnWellnessHistoryMore">Muat lebih banyak</button>
           </div>
         </div>
 
@@ -505,6 +552,10 @@
 
       <!-- TAB 4: KEUANGAN -->
       <section id="tab-keuangan" class="tab-panel">
+        <div class="card">
+          <label class="field-label" for="financeMonthPicker">Periode ringkasan</label>
+          <input type="month" id="financeMonthPicker" class="input" />
+        </div>
         <div class="grid-3">
           <article class="card">
             <span class="card-label">Pemasukan</span>
@@ -519,6 +570,16 @@
             <div class="metric-sm" id="finTotalPiutang">Rp 0</div>
           </article>
         </div>
+        <article class="card">
+          <h2 class="section-title">Pengeluaran per kategori</h2>
+          <div id="financeCategoryChart" class="finance-chart" role="list" aria-label="Pengeluaran berdasarkan kategori"></div>
+        </article>
+        <article class="card">
+          <h2 class="section-title">Tren arus kas per minggu dalam bulan</h2>
+          <div id="financeCashflowChart" class="weekly-chart finance-cashflow-chart" role="list" aria-label="Tren pemasukan dan pengeluaran berdasarkan minggu"></div>
+          <p class="card-sub">Batang hijau: pemasukan; batang merah: pengeluaran. Periode dibagi menjadi rentang 7 hari.</p>
+        </article>
+        <button type="button" class="btn-secondary" id="btnExportFinanceCsv">Ekspor transaksi periode ini ke CSV</button>
 
         <form id="formKeuangan" class="card">
           <h2 class="section-title">Catat Transaksi</h2>
@@ -546,10 +607,21 @@
         </form>
 
         <div id="financeListContainer" class="stack"></div>
+        <button type="button" class="btn-secondary hidden" id="btnFinanceLoadMore">Muat lebih banyak</button>
       </section>
 
       <!-- TAB 5: CATATAN & PINTASAN -->
       <section id="tab-catatan" class="tab-panel">
+        <article class="card">
+          <h2 class="section-title">Preferensi & cadangan data</h2>
+          <p class="card-sub">Cadangan mencakup data lokal seperti keuangan, siklus, dan antrean sinkronisasi. Simpan berkas secara pribadi; URL spreadsheet dan PIN Admin tidak disertakan.</p>
+          <div class="form-row">
+            <button type="button" class="btn-secondary" id="btnExportBackup">Ekspor cadangan JSON</button>
+            <button type="button" class="btn-secondary" id="btnImportBackup">Pulihkan cadangan</button>
+            <input type="file" id="backupFileInput" class="hidden" accept="application/json,.json" />
+          </div>
+          <p class="card-sub" id="outboxStatus" role="status" aria-live="polite">Belum ada perubahan tertunda.</p>
+        </article>
         <form id="formCatatan" class="card">
           <h2 class="section-title">Tambah Item Cepat</h2>
           <div class="form-row">
@@ -620,6 +692,7 @@
   <script src="js/kiblat-cuaca.js"></script>
   <script src="js/tracker-keuangan.js"></script>
   <script src="js/personal-tracker.js"></script>
+  <script src="js/app-tools.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -857,6 +857,47 @@ html {
   gap: 8px;
 }
 
+.target-home-card > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.target-home-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.target-home-summary::after {
+  content: '+';
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  margin-left: 4px;
+}
+
+.target-home-card[open] > .target-home-summary::after {
+  content: '−';
+}
+
+.target-home-hint {
+  margin: 10px 0;
+}
+
+.target-home-filter {
+  margin-top: 6px;
+}
+
+.target-home-row {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.target-home-info {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
 .list-row {
   display: flex;
   justify-content: space-between;
@@ -1309,6 +1350,131 @@ select {
 @media (max-width: 480px) {
   .cycle-sync-row .btn-secondary {
     flex: 1 1 100%;
+  }
+}
+
+.finance-chart,
+.weekly-chart {
+  display: grid;
+  gap: 10px;
+}
+
+.chart-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.75fr) minmax(80px, 2fr) minmax(90px, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.chart-row > span,
+.chart-row > strong {
+  overflow-wrap: anywhere;
+}
+
+.chart-row .progress-track {
+  width: 100%;
+}
+
+.weekly-chart {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  min-height: 150px;
+}
+
+.weekly-day {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.68rem;
+}
+
+.weekly-bars {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 3px;
+  height: 110px;
+  border-bottom: 1px solid var(--border);
+}
+
+.weekly-bar {
+  width: min(36%, 16px);
+  min-height: 2px;
+  border-radius: 5px 5px 0 0;
+  background: var(--green);
+}
+
+.weekly-bar.sleep {
+  background: #3478c8;
+}
+
+.weekly-bar.outflow {
+  background: var(--red);
+}
+
+.weekly-day-label {
+  overflow-wrap: anywhere;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111916;
+  --surface: #1b2521;
+  --surface-alt: #26332d;
+  --primary: #67c6a9;
+  --primary-dark: #2f8067;
+  --accent: #f0ad55;
+  --text: #e7efeb;
+  --text-muted: #a7b6af;
+  --border: #35443d;
+  --green: #63ca84;
+  --red: #ff7777;
+}
+
+html[data-theme="dark"] body {
+  background: #0c120f;
+}
+
+html[data-theme="dark"] .topbar {
+  background: rgba(17, 25, 22, 0.94);
+}
+
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .bottom-nav,
+html[data-theme="dark"] .modal,
+html[data-theme="dark"] .modal-box,
+html[data-theme="dark"] .input,
+html[data-theme="dark"] .recap-day-card,
+html[data-theme="dark"] .list-row {
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .input,
+html[data-theme="dark"] .modal,
+html[data-theme="dark"] .recap-day-card,
+html[data-theme="dark"] .list-row {
+  border-color: var(--border);
+}
+
+html[data-theme="dark"] .dark-card {
+  background: #173a30;
+}
+
+html[data-theme="dark"] .toast {
+  background: #e7efeb;
+  color: #111916;
+}
+
+@media (max-width: 480px) {
+  .chart-row {
+    grid-template-columns: minmax(60px, 0.7fr) minmax(60px, 1fr);
+  }
+  .chart-row > strong {
+    grid-column: 1 / -1;
   }
 }
 

@@ -6,6 +6,11 @@ dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', mea
     wellness: { targetMl: 2000, days: {} }
   },
   dhikrSyncTimers: {},
+  guidedDhikrSession: { date: '', period: 'pagi', index: 0, count: 0 },
+  guidedDhikrSessions: {},
+  dhikrHistoryLimit: 14,
+  ibadahHistoryLimit: 30,
+  wellnessHistoryLimit: 14,
 
   init() {
     this.load();
@@ -241,6 +246,7 @@ load() {
     this.renderCycleDate(TrackerKeuanganModule.selectedDate);
     this.renderIbadahHistory();
     this.renderWellness();
+    this.renderGuidedDhikr();
   },
 
   renderCustomDhikrOptions() {
@@ -681,7 +687,9 @@ load() {
       this.renderDhikr();
       this.save();
       this.scheduleDhikrSync(entry);
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(18);
       if (entry.count === entry.target) {
+        if (typeof navigator.vibrate === 'function') navigator.vibrate([90, 45, 120]);
         if (this.state.dhikr.sound) this.playTargetSound();
         showToast('Target dzikir tercapai.');
       }
@@ -696,7 +704,144 @@ load() {
       this.save();
       this.scheduleDhikrSync(entry);
     });
+    document.getElementById('btnDhikrHistoryMore').addEventListener('click', () => {
+      this.dhikrHistoryLimit += 14;
+      this.renderDhikrHistory();
+    });
+    this.bindGuidedDhikr();
     this.renderDhikr();
+  },
+
+  getGuidedDhikrSteps() {
+    return [
+      { name: 'Tasbih', arabic: 'سُبْحَانَ اللَّهِ', latin: 'Subhanallah', meaning: 'Mahasuci Allah.', target: 33 },
+      { name: 'Tahmid', arabic: 'الْحَمْدُ لِلَّهِ', latin: 'Alhamdulillah', meaning: 'Segala puji bagi Allah.', target: 33 },
+      { name: 'Takbir', arabic: 'اللَّهُ أَكْبَرُ', latin: 'Allahu Akbar', meaning: 'Allah Mahabesar.', target: 33 },
+      { name: 'Istighfar', arabic: 'أَسْتَغْفِرُ اللَّهَ', latin: 'Astaghfirullah', meaning: 'Aku memohon ampun kepada Allah.', target: 100 },
+      { name: 'Tahlil', arabic: 'لَا إِلَٰهَ إِلَّا اللَّهُ', latin: 'Laa ilaaha illallah', meaning: 'Tiada sesembahan yang berhak disembah selain Allah.', target: 100 }
+    ];
+  },
+
+  bindGuidedDhikr() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('mydaily_guided_dhikr_v1') || 'null');
+      if (saved && saved.date === getTodayISO()) {
+        if (saved.sessions && typeof saved.sessions === 'object') {
+          this.guidedDhikrSessions = saved.sessions;
+        } else if (['pagi', 'petang'].includes(saved.period)) {
+          this.guidedDhikrSessions[saved.period] = { index: saved.index, count: saved.count };
+        }
+        if (['pagi', 'petang'].includes(saved.selectedPeriod || saved.period)) {
+          this.guidedDhikrSession.period = saved.selectedPeriod || saved.period;
+        }
+      }
+    } catch (error) {
+      showToast(`Progres rutinitas dzikir tidak dapat dibaca: ${error.message}`);
+    }
+
+    const period = document.getElementById('guidedDhikrPeriod');
+    period.value = this.guidedDhikrSession.period;
+    this.restoreGuidedDhikrSession(period.value);
+    period.addEventListener('change', () => {
+      this.saveGuidedDhikr();
+      this.restoreGuidedDhikrSession(period.value);
+      this.saveGuidedDhikr();
+      this.renderGuidedDhikr();
+    });
+    document.getElementById('btnGuidedDhikrCount').addEventListener('click', () => {
+      const step = this.getGuidedDhikrSteps()[this.guidedDhikrSession.index];
+      if (!step || this.guidedDhikrSession.count >= step.target) return;
+      this.guidedDhikrSession.count += 1;
+      this.saveGuidedDhikr();
+      this.renderGuidedDhikr();
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(18);
+    });
+    document.getElementById('btnGuidedDhikrNext').addEventListener('click', () => {
+      const step = this.getGuidedDhikrSteps()[this.guidedDhikrSession.index];
+      if (!step || this.guidedDhikrSession.count < step.target) {
+        showToast('Selesaikan target hitungan sebelum melanjutkan.');
+        return;
+      }
+      this.guidedDhikrSession.index += 1;
+      this.guidedDhikrSession.count = 0;
+      this.saveGuidedDhikr();
+      this.renderGuidedDhikr();
+    });
+    document.getElementById('btnGuidedDhikrReset').addEventListener('click', () => {
+      if (!window.confirm('Ulangi rutinitas dzikir hari ini?')) return;
+      this.guidedDhikrSession = {
+        date: getTodayISO(),
+        period: period.value,
+        index: 0,
+        count: 0
+      };
+      this.guidedDhikrSessions[period.value] = { index: 0, count: 0 };
+      this.saveGuidedDhikr();
+      this.renderGuidedDhikr();
+    });
+    this.renderGuidedDhikr();
+  },
+
+  saveGuidedDhikr() {
+    this.guidedDhikrSession.date = getTodayISO();
+    this.guidedDhikrSessions[this.guidedDhikrSession.period] = {
+      index: this.guidedDhikrSession.index,
+      count: this.guidedDhikrSession.count
+    };
+    try {
+      localStorage.setItem('mydaily_guided_dhikr_v1', JSON.stringify({
+        date: this.guidedDhikrSession.date,
+        selectedPeriod: this.guidedDhikrSession.period,
+        sessions: this.guidedDhikrSessions
+      }));
+    } catch (error) {
+      showToast(`Progres rutinitas dzikir tidak dapat disimpan: ${error.message}`);
+    }
+  },
+
+  restoreGuidedDhikrSession(period) {
+    const saved = this.guidedDhikrSessions[period] || {};
+    this.guidedDhikrSession = {
+      date: getTodayISO(),
+      period,
+      index: Number.isInteger(saved.index) && saved.index >= 0 &&
+        saved.index <= this.getGuidedDhikrSteps().length ? saved.index : 0,
+      count: Number.isInteger(saved.count) && saved.count >= 0 ? saved.count : 0
+    };
+  },
+
+  renderGuidedDhikr() {
+    const session = this.guidedDhikrSession;
+    if (session.date !== getTodayISO()) {
+      this.guidedDhikrSessions = {};
+      this.restoreGuidedDhikrSession(session.period);
+      this.saveGuidedDhikr();
+    }
+    const steps = this.getGuidedDhikrSteps();
+    const step = steps[session.index];
+    const current = document.getElementById('guidedDhikrCurrent');
+    current.replaceChildren();
+    const title = document.createElement('strong');
+    title.textContent = step ? `${session.index + 1}/${steps.length} · ${step.name}` : 'Rutinitas selesai';
+    current.appendChild(title);
+    if (step) {
+      const arabic = document.createElement('p');
+      arabic.className = 'arabic-text sm';
+      arabic.dir = 'rtl';
+      arabic.textContent = step.arabic;
+      const latin = document.createElement('p');
+      latin.className = 'latin-text';
+      latin.textContent = step.latin;
+      const meaning = document.createElement('p');
+      meaning.className = 'card-sub';
+      meaning.textContent = step.meaning;
+      const count = document.createElement('p');
+      count.className = 'badge';
+      count.textContent = `${session.count} dari ${step.target}`;
+      current.append(arabic, latin, meaning, count);
+    }
+    document.getElementById('btnGuidedDhikrCount').disabled = !step || session.count >= step.target;
+    document.getElementById('btnGuidedDhikrNext').disabled = !step || session.count < step.target;
   },
 
   setDhikrTarget(target) {
@@ -744,10 +889,13 @@ load() {
 
   renderDhikrHistory() {
     const container = document.getElementById('dhikrHistory');
-    const days = Object.keys(this.state.dhikr.days).sort().reverse().slice(0, 14);
+    const allDays = Object.keys(this.state.dhikr.days).sort().reverse()
+      .filter(date => Object.values(this.state.dhikr.days[date] || {}).some(entry => Number(entry && entry.count) > 0));
+    const days = allDays.slice(0, this.dhikrHistoryLimit);
     container.innerHTML = '';
     if (!days.length) {
       container.innerHTML = '<p class="empty-state">Riwayat dzikir akan muncul setelah hitungan disimpan.</p>';
+      document.getElementById('btnDhikrHistoryMore').classList.add('hidden');
       return;
     }
     days.forEach(date => {
@@ -773,6 +921,7 @@ load() {
     if (!container.childElementCount) {
       container.innerHTML = '<p class="empty-state">Riwayat dzikir akan muncul setelah hitungan disimpan.</p>';
     }
+    document.getElementById('btnDhikrHistoryMore').classList.toggle('hidden', allDays.length <= this.dhikrHistoryLimit);
   },
 
   getDhikrInfoById(id) {
@@ -1152,7 +1301,27 @@ load() {
   },
 
   bindIbadahProgress() {
+    document.getElementById('btnIbadahHistoryMore').addEventListener('click', () => {
+      this.ibadahHistoryLimit += 30;
+      this.renderIbadahHistory();
+    });
     ['reading', 'murojaah'].forEach(kind => this.bindIbadahKind(kind));
+  },
+
+  bookmarkReading(surah, verse) {
+    if (!surah || !Number.isInteger(Number(verse)) || Number(verse) < 1 ||
+        Number(verse) > Number(surah.total_verses)) {
+      showToast('Posisi ayat tidak valid.');
+      return;
+    }
+    document.getElementById('ibadahReadingDate').value = getTodayISO();
+    const endpoint = this.getIbadahEndpoint('reading');
+    endpoint.surahInput.value = `${surah.id}. ${surah.transliteration}`;
+    endpoint.ayahInput.value = String(verse);
+    document.getElementById('ibadahReadingNote').value = '';
+    this.syncIbadahSurah('reading', false);
+    this.updateIbadahPosition('reading');
+    this.saveReadingSession();
   },
 
   bindIbadahKind(kind) {
@@ -1603,9 +1772,10 @@ load() {
     container.innerHTML = '';
     if (!dates.length) {
       container.innerHTML = '<p class="empty-state">Riwayat akan muncul setelah progres bacaan disimpan.</p>';
+      document.getElementById('btnIbadahHistoryMore').classList.add('hidden');
       return;
     }
-    dates.slice(0, 30).forEach(date => {
+    dates.slice(0, this.ibadahHistoryLimit).forEach(date => {
       const reading = this.getIbadahSessions('reading', date);
       const murojaah = this.getIbadahSessions('murojaah', date);
       const card = document.createElement('div');
@@ -1706,6 +1876,7 @@ load() {
       });
       container.appendChild(card);
     });
+    document.getElementById('btnIbadahHistoryMore').classList.toggle('hidden', dates.length <= this.ibadahHistoryLimit);
   },
 
   bindWellness() {
@@ -1737,6 +1908,10 @@ load() {
     document.getElementById('formExerciseType').addEventListener('submit', event => {
       event.preventDefault();
       this.addExerciseType();
+    });
+    document.getElementById('btnWellnessHistoryMore').addEventListener('click', () => {
+      this.wellnessHistoryLimit += 14;
+      this.renderWellnessHistory();
     });
     this.renderWellness();
   },
@@ -2015,10 +2190,13 @@ load() {
 
   renderWellnessHistory() {
     const container = document.getElementById('wellnessHistory');
-    const dates = Object.keys(this.state.wellness.days).sort().reverse().slice(0, 14);
+    this.renderWellnessWeeklyChart();
+    const allDates = Object.keys(this.state.wellness.days).sort().reverse();
+    const dates = allDates.slice(0, this.wellnessHistoryLimit);
     container.innerHTML = '';
     if (!dates.length) {
       container.innerHTML = '<p class="empty-state">Riwayat kesehatan akan muncul setelah disimpan.</p>';
+      document.getElementById('btnWellnessHistoryMore').classList.add('hidden');
       return;
     }
     dates.forEach(date => {
@@ -2093,6 +2271,43 @@ load() {
         card.appendChild(healthy);
       }
       container.appendChild(card);
+    });
+    document.getElementById('btnWellnessHistoryMore').classList.toggle('hidden', allDates.length <= this.wellnessHistoryLimit);
+  },
+
+  renderWellnessWeeklyChart() {
+    const container = document.getElementById('wellnessWeeklyChart');
+    if (!container) return;
+    container.replaceChildren();
+    const today = getTodayISO();
+    const dates = Array.from({ length: 7 }, (_, index) => this.addDays(today, index - 6));
+    dates.forEach(date => {
+      const data = this.state.wellness.days[date] || {};
+      const water = Math.max(0, Number(data.waterMl) || 0);
+      const sleep = Math.max(0, Math.min(24, Number(data.sleepHours) || 0));
+      const day = document.createElement('div');
+      day.className = 'weekly-day';
+      day.setAttribute('role', 'listitem');
+      day.setAttribute('aria-label', `${formatDateLongID(date)}: air ${water} ml, tidur ${sleep} jam`);
+      const bars = document.createElement('div');
+      bars.className = 'weekly-bars';
+      const waterBar = document.createElement('span');
+      waterBar.className = 'weekly-bar';
+      waterBar.style.height = `${Math.min(100, Math.round(water / 3000 * 100))}%`;
+      waterBar.title = `Air: ${water} ml`;
+      waterBar.setAttribute('aria-label', `Air ${water} mililiter`);
+      const sleepBar = document.createElement('span');
+      sleepBar.className = 'weekly-bar sleep';
+      sleepBar.style.height = `${Math.min(100, Math.round(sleep / 12 * 100))}%`;
+      sleepBar.title = `Tidur: ${sleep} jam`;
+      sleepBar.setAttribute('aria-label', `Tidur ${sleep} jam`);
+      bars.append(waterBar, sleepBar);
+      const label = document.createElement('span');
+      label.className = 'weekly-day-label';
+      label.textContent = new Intl.DateTimeFormat('id-ID', { weekday: 'short' })
+        .format(new Date(`${date}T12:00:00`));
+      day.append(bars, label);
+      container.appendChild(day);
     });
   },
 
