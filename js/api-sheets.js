@@ -18,6 +18,143 @@ const SheetsAPI = {
     'Pemantauan siklus': []
   },
 
+  outboxBusy: false,
+
+  initOutbox() {
+    window.addEventListener('online', () => this.flushOutbox());
+    this.flushOutbox();
+  },
+
+  getOutbox() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(APP_CONFIG.STORAGE_KEYS.OUTBOX) || '[]');
+      if (!Array.isArray(parsed)) throw new Error('format antrean bukan daftar');
+      const valid = parsed.filter(item =>
+        item && typeof item === 'object' &&
+        this.isQueueable(item.sheet, item.action) &&
+        typeof item.id === 'string' &&
+        item.payload && typeof item.payload === 'object' && !Array.isArray(item.payload) &&
+        !Object.prototype.hasOwnProperty.call(item.payload, 'pin')
+      );
+      if (valid.length !== parsed.length) {
+        showToast('Sebagian isi antrean offline tidak valid dan tidak akan dikirim.');
+      }
+      return valid;
+    } catch (error) {
+      showToast(`Antrean offline tidak dapat dibaca: ${error.message}`);
+      return [];
+    }
+  },
+
+  saveOutbox(queue) {
+    try {
+      localStorage.setItem(APP_CONFIG.STORAGE_KEYS.OUTBOX, JSON.stringify(queue));
+      window.dispatchEvent(new Event('mydaily-outbox-change'));
+      return true;
+    } catch (error) {
+      showToast(`Antrean offline tidak dapat disimpan: ${error.message}`);
+      return false;
+    }
+  },
+
+  createMutationId() {
+    return window.crypto && typeof window.crypto.randomUUID === 'function'
+      ? window.crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  },
+
+  isQueueable(sheet, action) {
+    return (action === 'create' &&
+      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheet)) ||
+      (sheet === 'Target' && action === 'complete_target') ||
+      (sheet === 'HabitLog' && action === 'toggle_habit_log');
+  },
+
+  addOptimisticRecord(entry) {
+    if (entry.sheet === 'Target' && entry.action === 'complete_target') {
+      const target = (this.state.Target || []).find(item => String(item.id) === String(entry.id));
+      if (target) target.status = 'Selesai';
+      this.saveCache();
+      return;
+    }
+
+    if (entry.sheet === 'HabitLog') {
+      const payload = entry.payload || {};
+      const rows = this.state.HabitLog || [];
+      const index = rows.findIndex(row =>
+        String(row.habit_id) === String(payload.habit_id) &&
+        normalizeDateISO(row.tanggal) === normalizeDateISO(payload.tanggal)
+      );
+      const row = { ...payload, id: entry.id || `${payload.habit_id}:${payload.tanggal}` };
+      if (index >= 0) rows[index] = row;
+      else rows.push(row);
+      this.state.HabitLog = rows;
+      this.saveCache();
+      return;
+    }
+
+    const rows = this.state[entry.sheet] || [];
+    if (rows.some(row => String(row.id) === String(entry.id))) return;
+    rows.push({ ...(entry.payload || {}), id: entry.id });
+    this.state[entry.sheet] = rows;
+    this.saveCache();
+  },
+
+  enqueueMutation(entry) {
+    const queue = this.getOutbox();
+    const existing = queue.findIndex(item =>
+      item.sheet === entry.sheet && item.action === entry.action && String(item.id) === String(entry.id)
+    );
+    if (existing >= 0) queue[existing] = entry;
+    else queue.push(entry);
+    if (queue.length > 500) {
+      showToast('Antrean offline mencapai 500 perubahan. Sinkronkan sebelum menambah data lagi.');
+      return { ok: false, error: 'Antrean offline mencapai batas penyimpanan.' };
+    }
+    if (!this.saveOutbox(queue)) return { ok: false, error: 'Perubahan tidak dapat dimasukkan ke antrean lokal.' };
+    this.addOptimisticRecord(entry);
+    showToast('Disimpan di perangkat; menunggu sinkronisasi.');
+    return { ok: true, queued: true, id: entry.id, message: 'Perubahan disimpan ke antrean offline.' };
+  },
+
+  async sendQueuedMutation(entry, apiUrl) {
+    const body = entry.action === 'toggle_habit_log'
+      ? { sheet: entry.sheet, action: entry.action, payload: entry.payload }
+      : { sheet: entry.sheet, action: entry.action, payload: { ...entry.payload, id: entry.id }, id: entry.id };
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!result.ok) throw new Error(result.error || 'Server menolak perubahan tertunda.');
+    return result;
+  },
+
+  async flushOutbox() {
+    const apiUrl = getApiUrl();
+    if (!apiUrl || !navigator.onLine || this.outboxBusy) return false;
+    const queue = this.getOutbox();
+    if (!queue.length) return true;
+    this.outboxBusy = true;
+    try {
+      while (queue.length) {
+        await this.sendQueuedMutation(queue[0], apiUrl);
+        queue.shift();
+        if (!this.saveOutbox(queue)) return false;
+      }
+      showToast('Perubahan offline berhasil disinkronkan.');
+      return true;
+    } catch (error) {
+      console.error('Sinkronisasi antrean offline gagal:', error);
+      showToast(`Ada perubahan tertunda: ${error.message}`);
+      return false;
+    } finally {
+      this.outboxBusy = false;
+    }
+  },
+
   loadCache() {
     try {
       const raw = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.CACHE_DATA);
@@ -38,6 +175,7 @@ const SheetsAPI = {
           'Pemantauan siklus': Array.isArray(parsed['Pemantauan siklus']) ? parsed['Pemantauan siklus'] : []
         };
       }
+      this.getOutbox().forEach(entry => this.addOptimisticRecord(entry));
     } catch (error) {
       showToast(`Cache lokal tidak dapat dibaca: ${error.message}`);
     }
@@ -59,12 +197,16 @@ const SheetsAPI = {
     if (!apiUrl) {
       this.isSynced = false;
       window.updateAdminUiState?.();
-      showToast('Belum terhubung ke spreadsheet.');
+      const pendingCount = this.getOutbox().length;
+      showToast(pendingCount
+        ? `${pendingCount} perubahan tersimpan lokal dan menunggu URL spreadsheet.`
+        : 'Belum terhubung ke spreadsheet.');
       return false;
     }
 
     try {
       showToast('Memuat data...');
+      await this.flushOutbox();
       const url = `${apiUrl}?sheet=all`;
       const res = await fetch(url, { method: 'GET', redirect: 'follow' });
       const json = await res.json();
@@ -102,6 +244,7 @@ const SheetsAPI = {
           ? incoming['Pemantauan siklus']
           : cachedCycleData
       };
+      this.getOutbox().forEach(entry => this.addOptimisticRecord(entry));
       this.saveCache();
       this.isSynced = true;
       window.updateAdminUiState?.();
@@ -317,8 +460,12 @@ const SheetsAPI = {
   async toggleHabitLog(payload = {}) {
     const apiUrl = getApiUrl();
     if (!apiUrl) {
-      showToast('Belum terhubung ke spreadsheet.');
-      return { ok: false };
+      return this.enqueueMutation({
+        sheet: 'HabitLog',
+        action: 'toggle_habit_log',
+        payload,
+        id: `${payload.habit_id}:${normalizeDateISO(payload.tanggal)}`
+      });
     }
 
     try {
@@ -337,16 +484,32 @@ const SheetsAPI = {
         showToast(json.error || 'Gagal menyimpan catatan habit.');
       }
       return json;
-    } catch (_) {
-      showToast('Koneksi gagal saat menyimpan catatan habit.');
-      return { ok: false };
+    } catch (error) {
+      return this.enqueueMutation({
+        sheet: 'HabitLog',
+        action: 'toggle_habit_log',
+        payload,
+        id: `${payload.habit_id}:${normalizeDateISO(payload.tanggal)}`
+      });
     }
   },
 
   // Create Doa, agenda, target, transaksi, dan item cepat boleh tanpa PIN.
   async mutate(sheet, action, payload = {}, id = null) {
     let apiUrl = getApiUrl();
+    const publicCreate = action === 'create' &&
+      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheet);
+    const mutationId = id || payload.id || (publicCreate ? this.createMutationId() : null);
+    const mutationPayload = publicCreate ? { ...payload, id: mutationId } : payload;
     if (!apiUrl) {
+      if (this.isQueueable(sheet, action)) {
+        return this.enqueueMutation({
+          sheet,
+          action,
+          payload: mutationPayload,
+          id: mutationId
+        });
+      }
       if (typeof window.promptApiUrlForSync !== 'function') {
         showToast('Belum terhubung ke spreadsheet.');
         return { ok: false };
@@ -355,8 +518,8 @@ const SheetsAPI = {
       if (!apiUrl) return { ok: false };
     }
 
-    const requiresPin = !(action === 'create' &&
-      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheet));
+    const publicTargetCompletion = sheet === 'Target' && action === 'complete_target';
+    const requiresPin = !publicCreate && !publicTargetCompletion;
     let pin = '';
     if (requiresPin) {
       pin = getSessionPin();
@@ -374,7 +537,7 @@ const SheetsAPI = {
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ ...(pin ? { pin } : {}), sheet, action, payload, id })
+        body: JSON.stringify({ ...(pin ? { pin } : {}), sheet, action, payload: mutationPayload, id: mutationId })
       });
       const json = await res.json();
       if (!json.ok) {
@@ -389,9 +552,17 @@ const SheetsAPI = {
         window.updateAdminUiState?.();
       }
       return json;
-    } catch (_) {
-      showToast('Koneksi gagal saat menyimpan.');
-      return { ok: false };
+    } catch (error) {
+      if (this.isQueueable(sheet, action)) {
+        return this.enqueueMutation({
+          sheet,
+          action,
+          payload: mutationPayload,
+          id: mutationId
+        });
+      }
+      showToast(`Koneksi gagal saat menyimpan: ${error.message}`);
+      return { ok: false, error: error.message };
     }
   }
 };

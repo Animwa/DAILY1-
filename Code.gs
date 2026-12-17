@@ -16,7 +16,7 @@ const ALLOWED_SHEETS = {
   Habit: ['id', 'nama_habit', 'catatan_admin', 'created_at'],
   HabitLog: ['id', 'habit_id', 'tanggal', 'status', 'catatan_viewer'],
   Target: ['id', 'judul', 'kategori', 'progres', 'status', 'tenggat'],
-  Keuangan: ['id', 'tanggal', 'jenis', 'kategori', 'nominal', 'keterangan'],
+  Keuangan: ['id', 'tanggal', 'jenis', 'kategori', 'nominal', 'keterangan', 'metode'],
   Catatan: ['id', 'tipe', 'judul', 'isi', 'status', 'created_at'],
   DzikirCustom: ['id', 'nama', 'latin', 'arab', 'arti', 'created_at'],
   DzikirLog: ['id', 'tanggal', 'dzikir_id', 'nama_dzikir', 'jumlah', 'target', 'updated_at'],
@@ -295,6 +295,18 @@ function doPost(e) {
       return jsonResponse_(upsertDhikrLog_(ss, sheet, payload || {}));
     }
 
+    if (sheetName === 'Target' && action === 'complete_target') {
+      const targetId = String(id || (payload && payload.id) || '').trim();
+      if (!targetId || targetId.length > 120) {
+        return jsonResponse_({ ok: false, error: 'ID target tidak valid.' });
+      }
+      const rowIndex = findRowById_(sheet, targetId);
+      if (rowIndex === -1) return jsonResponse_({ ok: false, error: 'Target tidak ditemukan.' });
+      const statusColumn = ALLOWED_SHEETS.Target.indexOf('status') + 1;
+      sheet.getRange(rowIndex, statusColumn).setValue('Selesai');
+      return jsonResponse_({ ok: true, id: targetId, message: 'Target ditandai selesai.' });
+    }
+
     const publicCreate = action === 'create' &&
       ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheetName);
     const providedPin = body.pin !== undefined ? body.pin : (body.payload && body.payload.pin);
@@ -396,10 +408,26 @@ function doPost(e) {
       }
     }
 
+    if (sheetName === 'Keuangan' && (action === 'create' || action === 'update')) {
+      const transaction = payload || {};
+      const method = String(transaction.metode || 'Cash').trim();
+      const amount = Number(transaction.nominal);
+      if (!['Cash', 'QRIS', 'TF'].includes(method)) {
+        return jsonResponse_({ ok: false, error: 'Metode pembayaran tidak valid.' });
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000000) {
+        return jsonResponse_({ ok: false, error: 'Nominal transaksi harus lebih dari 0 dan maksimal Rp 1 triliun.' });
+      }
+    }
+
     const headers = ALLOWED_SHEETS[sheetName];
 
     if (action === 'create') {
       const newId = payload && payload.id ? sanitizeCell_(payload.id) : Utilities.getUuid();
+      const existingRow = findRowById_(sheet, newId);
+      if (existingRow !== -1) {
+        return jsonResponse_({ ok: true, id: newId, duplicate: true, message: 'Data sudah pernah ditambahkan.' });
+      }
       const rowData = headers.map(col => {
         if (col === 'id') return newId;
         if (col === 'created_at' && (!payload || !payload[col])) {

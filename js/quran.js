@@ -41,6 +41,9 @@ const QuranModule = {
   chaptersCache: QURAN_SURAH_FALLBACK,
   verseMetadataCache: {},
   verseMetadataRequests: {},
+  verseDatabase: null,
+  activeAudio: null,
+  activeAudioButton: null,
 
   async init() {
     const select = document.getElementById('quranSurahSelect');
@@ -156,11 +159,19 @@ const QuranModule = {
     const container = document.getElementById('quranContainer');
     container.innerHTML = '<p class="empty-state">Memuat ayat...</p>';
     try {
-      const response = await fetch(`${APP_CONFIG.QURAN_CDN_BASE}/chapters/id/${encodeURIComponent(surahId)}.json`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
+      let data = await this.readCachedSurah(surahId);
+      if (!data || !Array.isArray(data.verses)) {
+        const response = await fetch(`${APP_CONFIG.QURAN_CDN_BASE}/chapters/id/${encodeURIComponent(surahId)}.json`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        data = await response.json();
+        await this.saveCachedSurah(surahId, data);
+      }
       if (!Array.isArray(data.verses)) throw new Error('format data ayat tidak valid');
       container.innerHTML = '';
+      const surah = this.chaptersCache.find(chapter => chapter.id === Number(surahId));
+      const precedingVerseCount = this.chaptersCache
+        .filter(chapter => chapter.id < Number(surahId))
+        .reduce((total, chapter) => total + chapter.total_verses, 0);
       data.verses.forEach(verse => {
         const card = document.createElement('article');
         card.className = 'card';
@@ -180,11 +191,125 @@ const QuranModule = {
         const indo = document.createElement('p');
         indo.className = `card-sub quran-translation ${this.showTranslation ? '' : 'hidden'}`;
         indo.textContent = verse.translation;
-        card.append(top, arab, latin, indo);
+        const actions = document.createElement('div');
+        actions.className = 'form-row';
+        const audioButton = document.createElement('button');
+        audioButton.type = 'button';
+        audioButton.className = 'btn-secondary sm';
+        audioButton.textContent = 'Putar murottal';
+        audioButton.setAttribute('aria-label', `Putar audio ${data.transliteration} ayat ${verse.id}`);
+        audioButton.addEventListener('click', () => this.toggleVerseAudio(
+          precedingVerseCount + Number(verse.id),
+          audioButton
+        ));
+        const bookmarkButton = document.createElement('button');
+        bookmarkButton.type = 'button';
+        bookmarkButton.className = 'text-btn';
+        bookmarkButton.textContent = 'Tandai terakhir dibaca';
+        bookmarkButton.addEventListener('click', () => {
+          if (surah) PersonalTrackerModule.bookmarkReading(surah, Number(verse.id));
+        });
+        actions.append(audioButton, bookmarkButton);
+        card.append(top, arab, latin, indo, actions);
         container.appendChild(card);
       });
     } catch (_) {
-      container.innerHTML = '<p class="empty-state">Ayat tidak dapat dimuat. Daftar surat dan pencatatan progres tetap tersedia offline.</p>';
+      container.innerHTML = '<p class="empty-state">Ayat tidak dapat dimuat. Buka surat ini saat online agar dapat disimpan ke cache offline; daftar surat dan pencatatan progres tetap tersedia.</p>';
+    }
+  },
+
+  async openVerseDatabase() {
+    if (!('indexedDB' in window)) return null;
+    if (this.verseDatabase) return this.verseDatabase;
+    if (!this.verseDatabasePromise) {
+      this.verseDatabasePromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open('mydaily-quran-cache', 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains('surahs')) {
+            request.result.createObjectStore('surahs', { keyPath: 'id' });
+          }
+        };
+        request.onsuccess = () => {
+          this.verseDatabase = request.result;
+          resolve(this.verseDatabase);
+        };
+        request.onerror = () => reject(request.error || new Error('IndexedDB tidak dapat dibuka.'));
+      }).catch(error => {
+        this.verseDatabasePromise = null;
+        throw error;
+      });
+    }
+    return this.verseDatabasePromise;
+  },
+
+  async readCachedSurah(surahId) {
+    try {
+      const db = await this.openVerseDatabase();
+      if (!db) return null;
+      return await new Promise((resolve, reject) => {
+        const request = db.transaction('surahs', 'readonly').objectStore('surahs').get(Number(surahId));
+        request.onsuccess = () => resolve(request.result ? request.result.data : null);
+        request.onerror = () => reject(request.error || new Error('Cache IndexedDB tidak dapat dibaca.'));
+      });
+    } catch (error) {
+      console.warn('Cache Al-Qur’an IndexedDB tidak tersedia:', error);
+      return null;
+    }
+  },
+
+  async saveCachedSurah(surahId, data) {
+    try {
+      const db = await this.openVerseDatabase();
+      if (!db) return;
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('surahs', 'readwrite');
+        transaction.objectStore('surahs').put({ id: Number(surahId), data, savedAt: Date.now() });
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error('Cache IndexedDB tidak dapat disimpan.'));
+      });
+    } catch (error) {
+      console.warn('Ayat tetap dapat dibaca, tetapi cache IndexedDB gagal:', error);
+    }
+  },
+
+  async toggleVerseAudio(globalVerseNumber, button) {
+    if (!this.activeAudio) this.activeAudio = new Audio();
+    if (this.activeAudioButton === button && !this.activeAudio.paused) {
+      this.activeAudio.pause();
+      button.textContent = 'Lanjutkan murottal';
+      return;
+    }
+    if (this.activeAudioButton === button && this.activeAudio.paused && this.activeAudio.src) {
+      try {
+        await this.activeAudio.play();
+        button.textContent = 'Jeda murottal';
+      } catch (error) {
+        button.textContent = 'Lanjutkan murottal';
+        showToast(`Audio tidak dapat dilanjutkan: ${error.message}`);
+      }
+      return;
+    }
+    if (this.activeAudioButton) this.activeAudioButton.textContent = 'Putar murottal';
+    this.activeAudio.pause();
+    this.activeAudioButton = button;
+    this.activeAudio.src = `https://cdn.islamic.network/quran/audio/128/ar.alafasy/${globalVerseNumber}.mp3`;
+    button.textContent = 'Memuat audio…';
+    this.activeAudio.onended = () => {
+      button.textContent = 'Putar murottal';
+      this.activeAudioButton = null;
+    };
+    this.activeAudio.onerror = () => {
+      button.textContent = 'Putar murottal';
+      this.activeAudioButton = null;
+      showToast('Audio murottal tidak dapat dimuat.');
+    };
+    try {
+      await this.activeAudio.play();
+      button.textContent = 'Jeda murottal';
+    } catch (error) {
+      button.textContent = 'Putar murottal';
+      this.activeAudioButton = null;
+      showToast(`Audio tidak dapat diputar: ${error.message}`);
     }
   },
 

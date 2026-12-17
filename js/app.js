@@ -190,6 +190,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Inisialisasi Modul
   SheetsAPI.loadCache();
+  SheetsAPI.initOutbox();
+  AppToolsModule.init();
   DoaCustomModule.init();
   TrackerKeuanganModule.init();
   PersonalTrackerModule.init();

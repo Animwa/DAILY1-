@@ -7,10 +7,29 @@ const KiblatCuacaModule = {
   hasAbsoluteSensor: false,
   orientationSource: '',
   orientationHandler: null,
+  prayerReminderTimer: null,
+  prayerTimes: [],
+  prayerReminderKey: 'mydaily_prayer_reminders',
+  prayerLeadKey: 'mydaily_prayer_reminder_lead',
 
   init() {
     document.getElementById('btnDetectGPS').addEventListener('click', () => this.detectLocation(true));
     document.getElementById('btnEnableCompass').addEventListener('click', () => this.enableCompass());
+    const reminderToggle = document.getElementById('prayerReminderToggle');
+    const savedReminder = localStorage.getItem(this.prayerReminderKey) === 'true';
+    const notificationsReady = 'Notification' in window && Notification.permission === 'granted';
+    reminderToggle.checked = savedReminder && notificationsReady;
+    if (savedReminder && !notificationsReady) {
+      localStorage.setItem(this.prayerReminderKey, 'false');
+    }
+    const reminderLead = document.getElementById('prayerReminderLead');
+    const savedLead = localStorage.getItem(this.prayerLeadKey) || '0';
+    reminderLead.value = ['0', '5', '10'].includes(savedLead) ? savedLead : '0';
+    reminderToggle.addEventListener('change', () => this.setPrayerReminders(reminderToggle.checked));
+    reminderLead.addEventListener('change', () => {
+      localStorage.setItem(this.prayerLeadKey, reminderLead.value);
+      if (reminderToggle.checked) this.schedulePrayerReminder();
+    });
     this.orientationHandler = event => this.handleOrientation(event);
     this.createCompassDial();
     this.updateLocationLabel(false);
@@ -221,6 +240,7 @@ const KiblatCuacaModule = {
         { name: 'Maghrib', time: t.Maghrib },
         { name: 'Isya', time: t.Isha }
       ];
+      this.prayerTimes = prayers;
 
       const listEl = document.getElementById('prayerScheduleList');
       listEl.innerHTML = '';
@@ -246,9 +266,94 @@ const KiblatCuacaModule = {
         }
       }
       document.getElementById('todayNextPrayerName').textContent = next.name;
-      document.getElementById('todayNextPrayerTime').textContent = `Pukul ${next.time} WIB`;
+      document.getElementById('todayNextPrayerTime').textContent = `Pukul ${next.time}`;
+      if (document.getElementById('prayerReminderToggle').checked) this.schedulePrayerReminder();
     } catch (_) {
       document.getElementById('todayNextPrayerName').textContent = 'Offline';
+    }
+  },
+
+  async setPrayerReminders(enabled) {
+    const toggle = document.getElementById('prayerReminderToggle');
+    if (!enabled) {
+      localStorage.setItem(this.prayerReminderKey, 'false');
+      clearTimeout(this.prayerReminderTimer);
+      this.prayerReminderTimer = null;
+      return;
+    }
+    if (!('Notification' in window)) {
+      toggle.checked = false;
+      showToast('Browser ini tidak mendukung notifikasi.');
+      return;
+    }
+    if (!window.isSecureContext) {
+      toggle.checked = false;
+      showToast('Notifikasi hanya tersedia melalui HTTPS atau localhost.');
+      return;
+    }
+    let permission = Notification.permission;
+    try {
+      if (permission === 'default') permission = await Notification.requestPermission();
+    } catch (error) {
+      toggle.checked = false;
+      showToast(`Izin notifikasi gagal diminta: ${error.message}`);
+      return;
+    }
+    if (permission !== 'granted') {
+      toggle.checked = false;
+      localStorage.setItem(this.prayerReminderKey, 'false');
+      showToast('Izin notifikasi belum diberikan.');
+      return;
+    }
+    localStorage.setItem(this.prayerReminderKey, 'true');
+    showToast('Pengingat aktif saat aplikasi terbuka.');
+    if (this.prayerTimes.length) this.schedulePrayerReminder();
+  },
+
+  schedulePrayerReminder() {
+    clearTimeout(this.prayerReminderTimer);
+    if (!document.getElementById('prayerReminderToggle').checked ||
+        !('Notification' in window) || Notification.permission !== 'granted' ||
+        !this.prayerTimes.length) return;
+    const lead = Number(document.getElementById('prayerReminderLead').value) || 0;
+    const now = new Date();
+    const candidates = [];
+    for (let offset = 0; offset <= 1; offset += 1) {
+      this.prayerTimes.forEach(prayer => {
+        const [hour, minute] = String(prayer.time).split(':').map(Number);
+        if (!Number.isInteger(hour) || !Number.isInteger(minute)) return;
+        const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour, minute);
+        const notifyAt = new Date(at.getTime() - lead * 60000);
+        if (notifyAt.getTime() > now.getTime()) candidates.push({ prayer, notifyAt });
+      });
+    }
+    candidates.sort((a, b) => a.notifyAt - b.notifyAt);
+    const next = candidates[0];
+    if (!next) return;
+    const delay = Math.min(next.notifyAt.getTime() - now.getTime(), 2147480000);
+    this.prayerReminderTimer = window.setTimeout(() => {
+      this.sendPrayerNotification(next.prayer, lead);
+    }, delay);
+  },
+
+  async sendPrayerNotification(prayer, lead) {
+    if (!document.getElementById('prayerReminderToggle').checked) return;
+    const title = `Waktu ${prayer.name}`;
+    const body = lead ? `${prayer.name} pukul ${prayer.time} — pengingat ${lead} menit sebelumnya.` : `Waktu sholat ${prayer.name} telah tiba.`;
+    try {
+      if ('serviceWorker' in navigator) {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (registration && registration.showNotification) {
+          await registration.showNotification(title, { body, tag: `mydaily-prayer-${prayer.name}` });
+          return;
+        }
+      }
+      new Notification(title, { body });
+    } catch (error) {
+      console.error('Notifikasi waktu sholat gagal ditampilkan:', error);
+      showToast(`Pengingat gagal ditampilkan: ${error.message}`);
+    } finally {
+      this.schedulePrayerReminder();
     }
   }
 };

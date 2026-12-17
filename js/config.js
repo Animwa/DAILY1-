@@ -14,6 +14,7 @@ const APP_CONFIG = {
     BUDGET_LIMIT: 'mydaily_budget_limit',
     CACHE_DATA: 'mydaily_sheets_cache',
     SESSION_PIN: 'mydaily_session_pin',
+    OUTBOX: 'mydaily_pending_mutations_v1',
     PERSONAL_TRACKER: 'mydaily_personal_tracker_v1',
     QURAN_INDEX: 'mydaily_quran_index_v1',
     QURAN_VERSE_META: 'mydaily_quran_verse_meta_v1'

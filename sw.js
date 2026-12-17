@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'mydaily-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 const APP_ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const APP_ASSETS = [
   './js/kiblat-cuaca.js',
   './js/tracker-keuangan.js',
   './js/personal-tracker.js',
+  './js/app-tools.js',
   './js/app.js'
 ];
 
