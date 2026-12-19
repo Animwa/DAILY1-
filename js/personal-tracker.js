@@ -446,6 +446,21 @@ load() {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   },
 
+  getDhikrUpdatedTimestamp(entry) {
+    const timestamp = Date.parse(String(entry && entry.updatedAt || ''));
+    return Number.isNaN(timestamp) ? 0 : timestamp;
+  },
+
+  formatDhikrSavedTime(value) {
+    const timestamp = Date.parse(String(value || ''));
+    if (Number.isNaN(timestamp)) return '-';
+    return new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(new Date(timestamp));
+  },
+
   getDhikrEntry(date = getTodayISO()) {
     const days = this.state.dhikr.days;
     if (!days[date]) days[date] = {};
@@ -792,7 +807,12 @@ load() {
     }
     days.forEach(date => {
       const data = this.state.dhikr.days[date] || {};
-      const entries = Object.keys(data).filter(key => Number(data[key].count) > 0);
+      const entries = Object.keys(data)
+        .filter(key => Number(data[key].count) > 0)
+        .sort((left, right) =>
+          this.getDhikrUpdatedTimestamp(data[right]) - this.getDhikrUpdatedTimestamp(data[left]) ||
+          left.localeCompare(right)
+        );
       if (!entries.length) return;
       const row = document.createElement('div');
       row.className = 'recap-day-card';
@@ -802,10 +822,18 @@ load() {
       entries.forEach(key => {
         const entry = data[key];
         const info = this.getDhikrInfoById(entry.dhikrId || key);
-        const item = document.createElement('p');
-        item.className = 'recap-item';
+        const item = document.createElement('div');
+        item.className = 'dhikr-history-item';
         const name = String(entry.name || info.name || 'Dzikir');
-        item.textContent = `${name}: ${Number(entry.count) || 0} kali`;
+        const summary = document.createElement('span');
+        summary.className = 'dhikr-history-summary';
+        summary.textContent = `${name}: ${Number(entry.count) || 0} kali`;
+        const savedTime = document.createElement('time');
+        savedTime.className = 'dhikr-history-time';
+        savedTime.textContent = `pukul ${this.formatDhikrSavedTime(entry.updatedAt)}`;
+        const updatedTimestamp = this.getDhikrUpdatedTimestamp(entry);
+        if (updatedTimestamp) savedTime.dateTime = new Date(updatedTimestamp).toISOString();
+        item.append(summary, savedTime);
         row.appendChild(item);
       });
       container.appendChild(row);
@@ -1753,6 +1781,18 @@ load() {
               session.note
             ].filter(Boolean).join(' — ');
             content.appendChild(text);
+            if (session.savedAt) {
+              const savedDate = new Date(session.savedAt);
+              if (!Number.isNaN(savedDate.getTime())) {
+                const savedTime = document.createElement('p');
+                savedTime.className = 'ibadah-session-meta';
+                savedTime.textContent = `Disimpan pukul ${new Intl.DateTimeFormat('id-ID', {
+                  hour: '2-digit',
+                  minute: '2-digit'
+                }).format(savedDate)}`;
+                content.appendChild(savedTime);
+              }
+            }
           }
           const remove = document.createElement('button');
           remove.type = 'button';

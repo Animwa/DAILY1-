@@ -1,10 +1,40 @@
 const DoaCustomModule = {
+  searchDropdownOpen: false,
+
   init() {
     const form = document.getElementById('formDoa');
-    document.getElementById('btnOpenDoaForm').addEventListener('click', () => form.classList.remove('hidden'));
-    document.getElementById('btnCancelDoa').addEventListener('click', () => form.classList.add('hidden'));
-    document.getElementById('doaSearchInput').addEventListener('input', () => this.render());
+    const searchInput = document.getElementById('doaSearchInput');
+    searchInput.addEventListener('focus', () => {
+      this.searchDropdownOpen = true;
+      this.render();
+    });
+    searchInput.addEventListener('click', () => {
+      if (this.searchDropdownOpen) return;
+      this.searchDropdownOpen = true;
+      this.render();
+    });
+    searchInput.addEventListener('input', () => {
+      this.searchDropdownOpen = true;
+      this.render();
+    });
     document.getElementById('doaCategoryFilter').addEventListener('change', () => this.render());
+    document.addEventListener('click', event => {
+      if (!event.target.closest('.doa-search-control')) this.closeSearchDropdown();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && this.searchDropdownOpen) {
+        event.preventDefault();
+        this.closeSearchDropdown();
+      }
+    });
+    document.getElementById('btnOpenDoaForm').addEventListener('click', () => {
+      this.closeSearchDropdown();
+      form.classList.remove('hidden');
+    });
+    document.getElementById('btnCancelDoa').addEventListener('click', () => {
+      this.closeSearchDropdown();
+      form.classList.add('hidden');
+    });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -27,6 +57,66 @@ const DoaCustomModule = {
 
   normalizeText(value) {
     return String(value ?? '').trim();
+  },
+
+  closeSearchDropdown() {
+    this.searchDropdownOpen = false;
+    document.getElementById('doaSearchDropdown').classList.add('hidden');
+    document.getElementById('doaSearchInput').setAttribute('aria-expanded', 'false');
+  },
+
+  renderSearchDropdown(list) {
+    const dropdown = document.getElementById('doaSearchDropdown');
+    const searchInput = document.getElementById('doaSearchInput');
+    dropdown.innerHTML = '';
+    if (!this.searchDropdownOpen) {
+      dropdown.classList.add('hidden');
+      searchInput.setAttribute('aria-expanded', 'false');
+      return;
+    }
+
+    dropdown.classList.remove('hidden');
+    searchInput.setAttribute('aria-expanded', 'true');
+    if (!list.length) {
+      const empty = document.createElement('p');
+      empty.className = 'doa-search-empty';
+      empty.textContent = 'Tidak ada doa yang cocok.';
+      dropdown.appendChild(empty);
+      return;
+    }
+
+    list.forEach(doa => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'doa-search-option';
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      const title = document.createElement('span');
+      title.className = 'doa-search-option-title';
+      title.textContent = this.normalizeText(doa.judul) || 'Doa';
+      const category = this.normalizeText(doa.kategori);
+      option.appendChild(title);
+      if (category) {
+        const badge = document.createElement('span');
+        badge.className = 'badge doa-search-option-category';
+        badge.textContent = category;
+        option.appendChild(badge);
+      }
+      option.addEventListener('click', () => this.selectDoa(doa));
+      dropdown.appendChild(option);
+    });
+  },
+
+  selectDoa(doa) {
+    document.getElementById('doaSearchInput').value = this.normalizeText(doa.judul) || 'Doa';
+    this.closeSearchDropdown();
+    this.render();
+    const card = Array.from(document.querySelectorAll('#doaListContainer .doa-card'))
+      .find(item => item.dataset.doaId === String(doa.id));
+    if (!card) return;
+    card.classList.add('doa-card-highlight');
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => card.classList.remove('doa-card-highlight'), 1800);
   },
 
   splitLines(value) {
@@ -86,6 +176,7 @@ const DoaCustomModule = {
     container.innerHTML = '';
     document.getElementById('doaSearchResults').textContent =
       `${list.length} doa ditemukan${keyword ? ` untuk “${keyword}”` : ''}.`;
+    this.renderSearchDropdown(list);
     if (list.length === 0) {
       container.innerHTML = '<p class="empty-state">Tidak ada doa yang cocok. Ubah kata pencarian atau kategori.</p>';
       return;
@@ -100,6 +191,7 @@ const DoaCustomModule = {
 
       const card = document.createElement('article');
       card.className = 'card doa-card';
+      card.dataset.doaId = String(doa.id);
 
       const header = document.createElement('div');
       header.className = 'doa-card-header';

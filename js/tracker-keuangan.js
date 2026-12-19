@@ -8,6 +8,7 @@ const TrackerKeuanganModule = {
   financeVisibleCount: 20,
   financeCashflowWeek: Math.ceil(new Date().getDate() / 7),
   targetHomeFilter: 'active',
+  trackerTargetFilter: 'active',
   editingHabitId: null,
 
   init() {
@@ -40,7 +41,12 @@ const TrackerKeuanganModule = {
         this.renderTargets();
       });
     });
-    document.getElementById('targetViewFilter').addEventListener('change', () => this.renderTargets());
+    document.querySelectorAll('[data-target-view-filter]').forEach(button => {
+      button.addEventListener('click', () => {
+        this.trackerTargetFilter = button.dataset.targetViewFilter;
+        this.renderTargets();
+      });
+    });
 
     // Navigasi Kalender
     document.getElementById('calPrevMonth').addEventListener('click', () => {
@@ -540,7 +546,6 @@ const TrackerKeuanganModule = {
     const container = document.getElementById('targetListContainer');
     const homeList = document.getElementById('todayTargetList');
     const homeCount = document.getElementById('todayTargetCount');
-    const targetViewFilter = document.getElementById('targetViewFilter');
     const targetViewSummary = document.getElementById('targetViewSummary');
     const targets = SheetsAPI.state.Target || [];
     const activeTargets = targets.filter(target => !this.isTargetCompleted(target));
@@ -616,7 +621,12 @@ const TrackerKeuanganModule = {
       });
     }
 
-    const selectedView = targetViewFilter.value || 'active';
+    const selectedView = this.trackerTargetFilter;
+    document.querySelectorAll('[data-target-view-filter]').forEach(button => {
+      const selected = button.dataset.targetViewFilter === selectedView;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
     const trackerTargets = targets.filter(target => {
       const completed = this.isTargetCompleted(target);
       if (selectedView === 'completed') return completed;
@@ -625,10 +635,11 @@ const TrackerKeuanganModule = {
         const deadline = normalizeDateISO(target.tenggat);
         return deadline && deadline < today;
       }
-      return true;
+      const deadline = normalizeDateISO(target.tenggat);
+      return !deadline || deadline >= today;
     });
     targetViewSummary.textContent =
-      `${activeTargets.length} aktif · ${completedTargets.length} selesai · ${overdueTargets.length} perlu ditinjau`;
+      `${upcomingTargets.length} aktif · ${completedTargets.length} selesai · ${overdueTargets.length} perlu ditinjau`;
 
     container.innerHTML = '';
     if (!targets.length) {
@@ -646,17 +657,21 @@ const TrackerKeuanganModule = {
         ? 'Belum ada target selesai. Setiap langkah yang tuntas akan tersimpan di sini.'
         : selectedView === 'overdue'
           ? 'Tidak ada target yang perlu ditinjau. Pertahankan progres baik Anda.'
-          : 'Semua target sudah selesai. Silakan buat target baru jika diperlukan.';
+          : overdueTargets.length
+            ? 'Tidak ada target aktif dengan tenggat yang masih berjalan. Periksa kategori “Perlu ditinjau”.'
+            : 'Semua target sudah selesai. Silakan buat target baru jika diperlukan.';
       container.appendChild(empty);
       return;
     }
 
     trackerTargets.forEach(target => {
       const completed = this.isTargetCompleted(target);
+      const deadline = normalizeDateISO(target.tenggat);
       const dateStr = formatDateLongID(target.tenggat) || 'Tanpa tenggat';
+      const statusLabel = completed ? 'Selesai' : deadline && deadline < today ? 'Perlu ditinjau' : 'Aktif';
       const card = this.createSimpleCard(
         target.judul || 'Target',
-        `${completed ? 'Selesai' : 'Aktif'} · Tenggat: ${dateStr}`,
+        `${statusLabel} · Tenggat: ${dateStr}`,
         'Target',
         target.id
       );

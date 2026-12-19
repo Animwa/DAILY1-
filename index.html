@@ -259,8 +259,11 @@
               <button type="button" class="btn-primary sm" id="btnOpenDoaForm">+ Tambah Doa</button>
             </div>
             <div class="form-row">
-              <label class="visually-hidden" for="doaSearchInput">Cari doa</label>
-              <input type="search" id="doaSearchInput" class="input" placeholder="Cari judul, arti, transliterasi..." aria-label="Cari doa berdasarkan judul, arti, transliterasi, teks Arab, atau kategori" />
+              <div class="doa-search-control">
+                <label class="visually-hidden" for="doaSearchInput">Cari doa</label>
+                <input type="search" id="doaSearchInput" class="input" placeholder="Cari judul, arti, transliterasi..." aria-label="Cari doa berdasarkan judul, arti, transliterasi, teks Arab, atau kategori" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="doaSearchDropdown" aria-expanded="false" />
+                <div id="doaSearchDropdown" class="doa-search-dropdown hidden" role="listbox" aria-label="Saran doa"></div>
+              </div>
               <select id="doaCategoryFilter" class="input">
                 <option value="ALL">Semua Kategori</option>
                 <option value="Harian">Harian</option>
@@ -542,12 +545,12 @@
             <button type="submit" class="btn-primary">Simpan Target</button>
           </form>
           <div class="card">
-            <label class="field-label" for="targetViewFilter">Tampilkan target</label>
-            <select id="targetViewFilter" class="input">
-              <option value="active">Target aktif</option>
-              <option value="overdue">Perlu ditinjau</option>
-              <option value="completed">Target selesai</option>
-            </select>
+            <span class="field-label">Tampilkan target</span>
+            <div class="target-filter-buttons" role="group" aria-label="Filter target" id="targetViewFilters">
+              <button type="button" class="target-filter-button active" data-target-view-filter="active" aria-pressed="true">Target aktif</button>
+              <button type="button" class="target-filter-button" data-target-view-filter="overdue" aria-pressed="false">Perlu ditinjau</button>
+              <button type="button" class="target-filter-button" data-target-view-filter="completed" aria-pressed="false">Target selesai</button>
+            </div>
             <p class="card-sub" id="targetViewSummary" role="status" aria-live="polite"></p>
           </div>
           <div id="targetListContainer" class="stack"></div>
