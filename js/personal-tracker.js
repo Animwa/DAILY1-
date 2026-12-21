@@ -109,6 +109,8 @@ load() {
                 shouldMigrateDhikr = true;
               }
               entry.updatedAt = typeof entry.updatedAt === 'string' ? entry.updatedAt : '';
+              const sessionNumber = Number(entry.sessionNumber);
+              entry.sessionNumber = Number.isInteger(sessionNumber) && sessionNumber > 0 ? sessionNumber : 0;
               entry.sheetSynced = entry.sheetSynced === true;
               entry.shared = entry.shared === true;
               entry.dirty = entry.dirty === true || (!entry.sheetSynced && entry.count > 0);
@@ -199,16 +201,18 @@ load() {
           day.exerciseSessions = exerciseSessions
             .filter(session => validObject(session))
             .map((session, index) => {
-              const duration = Number(session.duration !== undefined ? session.duration : session.exerciseDuration);
               const sets = Number(session.sets !== undefined ? session.sets : session.exerciseSets);
-              const reps = Number(session.reps !== undefined ? session.sets : session.exerciseReps);
+              const reps = Number(session.reps !== undefined ? session.reps : session.exerciseReps);
               return {
                 id: typeof session.id === 'string' && session.id ? session.id : `legacy-${date}-${index + 1}`,
                 type: String(session.type || session.exerciseType || '').trim().slice(0, 80),
-                duration: Number.isInteger(duration) && duration >= 0 && duration <= 1440 ? duration : 0,
+                duration: session.duration !== undefined ? session.duration : session.exerciseDuration,
                 sets: Number.isInteger(sets) && sets >= 0 && sets <= 1000 ? sets : 0,
                 reps: Number.isInteger(reps) && reps >= 0 && reps <= 10000 ? reps : 0,
                 done: Boolean(session.done !== undefined ? session.done : session.exerciseDone),
+                sessionNumber: Number.isInteger(Number(session.sessionNumber)) && Number(session.sessionNumber) > 0
+                  ? Number(session.sessionNumber)
+                  : 0,
                 savedAt: typeof session.savedAt === 'string' ? session.savedAt : ''
               };
             })
@@ -453,12 +457,12 @@ load() {
 
   formatDhikrSavedTime(value) {
     const timestamp = Date.parse(String(value || ''));
-    if (Number.isNaN(timestamp)) return '-';
+    if (Number.isNaN(timestamp)) return 'waktu tidak tersedia';
     return new Intl.DateTimeFormat('id-ID', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false
-    }).format(new Date(timestamp));
+    }).format(new Date(timestamp)).replace(':', '.');
   },
 
   getDhikrEntry(date = getTodayISO()) {
@@ -466,7 +470,14 @@ load() {
     if (!days[date]) days[date] = {};
     const id = this.state.dhikr.selected;
     const info = this.getDhikrInfo();
-    if (!days[date][id]) {
+    const matches = Object.keys(days[date])
+      .filter(key => String(days[date][key] && (days[date][key].dhikrId || key)) === id)
+      .sort((left, right) =>
+        this.getDhikrUpdatedTimestamp(days[date][right]) - this.getDhikrUpdatedTimestamp(days[date][left]) ||
+        left.localeCompare(right)
+      );
+    const activeKey = matches[0] || id;
+    if (!days[date][activeKey]) {
       days[date][id] = {
         count: 0,
         target: this.state.dhikr.target,
@@ -478,12 +489,57 @@ load() {
         dirty: false
       };
     }
-    const entry = days[date][id];
+    const entry = days[date][activeKey];
     if (!entry.name || entry.name === info.latin) entry.name = info.name;
     entry.dhikrId = id;
     if (!entry.recordId) entry.recordId = this.createDhikrRecordId();
     entry.sheetSynced = entry.sheetSynced === true;
     entry.dirty = entry.dirty === true;
+    return entry;
+  },
+
+  getDhikrEntryForSave(date = getTodayISO()) {
+    const days = this.state.dhikr.days;
+    if (!days[date]) days[date] = {};
+    const dhikrId = this.state.dhikr.selected;
+    const entries = Object.keys(days[date])
+      .filter(key => String(days[date][key] && (days[date][key].dhikrId || key)) === dhikrId)
+      .map(key => ({ key, entry: days[date][key] }))
+      .sort((left, right) =>
+        this.getDhikrUpdatedTimestamp(right.entry) - this.getDhikrUpdatedTimestamp(left.entry) ||
+        left.key.localeCompare(right.key)
+      );
+    const latest = entries[0];
+    const now = Date.now();
+    const latestTimestamp = latest ? this.getDhikrUpdatedTimestamp(latest.entry) : 0;
+    const elapsed = now - latestTimestamp;
+    if (latest && !latestTimestamp && entries.length === 1 &&
+        Number(latest.entry.count) === 0 && !latest.entry.sheetSynced) {
+      latest.entry.sessionNumber = 1;
+      return latest.entry;
+    }
+    if (latest && latestTimestamp && elapsed >= 0 && elapsed < 60 * 60 * 1000) {
+      latest.entry.sessionNumber = Number(latest.entry.sessionNumber) || entries.length || 1;
+      return latest.entry;
+    }
+
+    if (!latest) return this.getDhikrEntry(date);
+    const sessionNumber = entries.reduce((max, item) =>
+      Math.max(max, Number(item.entry.sessionNumber) || 0), 0) || entries.length;
+    const key = `${dhikrId}-session-${sessionNumber + 1}`;
+    const info = this.getDhikrInfo();
+    const entry = {
+      count: 0,
+      target: this.state.dhikr.target,
+      name: info.name,
+      dhikrId,
+      recordId: this.createDhikrRecordId(),
+      updatedAt: '',
+      sessionNumber: sessionNumber + 1,
+      sheetSynced: false,
+      dirty: false
+    };
+    days[date][key] = entry;
     return entry;
   },
 
@@ -592,6 +648,7 @@ load() {
             dhikrId,
             recordId,
             updatedAt: remoteUpdatedAt,
+            sessionNumber: Number(row.sesi) || 0,
             sheetSynced: true,
             dirty: false,
             shared: !local
@@ -719,7 +776,7 @@ load() {
       this.save();
     });
     document.getElementById('btnDhikrAdd').addEventListener('click', () => {
-      const entry = this.getDhikrEntry();
+      const entry = this.getDhikrEntryForSave();
       entry.count = Math.min(1000000000, Math.max(0, Number(entry.count) || 0) + 1);
       entry.name = this.getDhikrInfo().name;
       entry.updatedAt = new Date().toISOString();
@@ -736,7 +793,7 @@ load() {
     });
     document.getElementById('btnDhikrReset').addEventListener('click', () => {
       if (!window.confirm('Ulangi hitungan dzikir hari ini?')) return;
-      const entry = this.getDhikrEntry();
+      const entry = this.getDhikrEntryForSave();
       entry.count = 0;
       entry.updatedAt = new Date().toISOString();
       entry.dirty = true;
@@ -757,7 +814,7 @@ load() {
       return;
     }
     this.state.dhikr.target = target;
-    const entry = this.getDhikrEntry();
+    const entry = this.getDhikrEntryForSave();
     entry.target = target;
     entry.updatedAt = new Date().toISOString();
     entry.dirty = true;
@@ -827,10 +884,11 @@ load() {
         const name = String(entry.name || info.name || 'Dzikir');
         const summary = document.createElement('span');
         summary.className = 'dhikr-history-summary';
-        summary.textContent = `${name}: ${Number(entry.count) || 0} kali`;
+        const sessionNumber = Number(entry.sessionNumber) || 0;
+        summary.textContent = `${name} ${Number(entry.count) || 0}x${sessionNumber > 1 ? ` · Sesi ${sessionNumber}` : ''}`;
         const savedTime = document.createElement('time');
         savedTime.className = 'dhikr-history-time';
-        savedTime.textContent = `pukul ${this.formatDhikrSavedTime(entry.updatedAt)}`;
+        savedTime.textContent = ` - ${this.formatDhikrSavedTime(entry.updatedAt)}`;
         const updatedTimestamp = this.getDhikrUpdatedTimestamp(entry);
         if (updatedTimestamp) savedTime.dateTime = new Date(updatedTimestamp).toISOString();
         item.append(summary, savedTime);
@@ -1867,6 +1925,91 @@ load() {
     return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   },
 
+  formatSavedTime(value) {
+    const timestamp = Date.parse(String(value || ''));
+    if (Number.isNaN(timestamp)) return 'waktu tidak tersedia';
+    return new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(new Date(timestamp)).replace(':', '.');
+  },
+
+  async syncWellnessRecord(date, kind, data, savedAt) {
+    const id = SheetsAPI.createMutationId();
+    const payload = {
+      id,
+      tanggal: date,
+      jenis: kind,
+      data: JSON.stringify(data),
+      saved_at: savedAt
+    };
+    const result = await SheetsAPI.mutate('HidupSehatLog', 'create', payload, id);
+    if (result.ok) {
+      const rows = SheetsAPI.state.HidupSehatLog || [];
+      if (!rows.some(row => String(row.id) === id)) {
+        SheetsAPI.state.HidupSehatLog = [...rows, payload];
+        SheetsAPI.saveCache();
+      }
+    }
+    return result;
+  },
+
+  syncWellnessFromSheets() {
+    let changed = false;
+    (SheetsAPI.state.HidupSehatLog || []).forEach(row => {
+      const date = normalizeDateISO(row && row.tanggal);
+      if (!this.isValidISODate(date)) return;
+      let data;
+      try {
+        data = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+      } catch (error) {
+        console.error('Catatan Hidup Sehat dari Sheets tidak valid:', error);
+        return;
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      const day = this.getWellnessDay(date);
+      const remoteTime = Date.parse(String(row.saved_at || ''));
+      if (row.jenis === 'water') {
+        const localTime = Date.parse(String(day.waterSavedAt || ''));
+        if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
+          day.waterMl = Number(data.waterMl) || 0;
+          day.waterTargetMl = Number(data.waterTargetMl) || this.state.wellness.targetMl;
+          day.waterSavedAt = String(row.saved_at);
+          changed = true;
+        }
+      } else if (row.jenis === 'habits') {
+        const localTime = Date.parse(String(day.healthySavedAt || ''));
+        if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
+          day.sleepHours = data.sleepHours === '' ? '' : Number(data.sleepHours);
+          day.stretchDone = Boolean(data.stretchDone);
+          day.healthyHabitName = String(data.healthyHabitName || '');
+          day.healthyHabitDone = Boolean(data.healthyHabitDone);
+          day.healthySavedAt = String(row.saved_at);
+          changed = true;
+        }
+      } else if (row.jenis === 'exercise' && data.session && typeof data.session === 'object') {
+        const session = data.session;
+        const sessions = Array.isArray(day.exerciseSessions) ? day.exerciseSessions : (day.exerciseSessions = []);
+        const existingIndex = sessions.findIndex(item => String(item.id) === String(session.id));
+        if (existingIndex < 0) {
+          sessions.push(session);
+          changed = true;
+        } else {
+          const localTime = Date.parse(String(sessions[existingIndex].savedAt || ''));
+          if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
+            sessions[existingIndex] = session;
+            changed = true;
+          }
+        }
+      }
+    });
+    if (changed) {
+      this.save();
+      this.renderWellness();
+    }
+  },
+
   saveWater(showConfirmation = true) {
     const date = document.getElementById('wellnessDate').value;
     const waterMlText = document.getElementById('waterMl').value;
@@ -1885,6 +2028,8 @@ load() {
     const day = this.getWellnessDay(date);
     day.waterMl = waterMl;
     day.waterTargetMl = targetMl;
+    const savedAt = new Date().toISOString();
+    day.waterSavedAt = savedAt;
     this.state.wellness.targetMl = targetMl;
     if (!this.save()) {
       if (previousDay) this.state.wellness.days[date] = previousDay;
@@ -1894,6 +2039,11 @@ load() {
     }
     this.renderWater();
     this.renderWellnessHistory();
+    this.syncWellnessRecord(date, 'water', { waterMl, waterTargetMl: targetMl }, savedAt)
+      .catch(error => {
+        console.error('Sinkronisasi progres Hidup Sehat gagal:', error);
+        showToast(`Progres air tersimpan lokal, tetapi gagal dikirim ke Sheets: ${error.message}`);
+      });
     if (showConfirmation) showToast('Progres air putih disimpan terpisah.');
     return true;
   },
@@ -1906,7 +2056,6 @@ load() {
       return false;
     }
     const boundedNumbers = [
-      ['exerciseDuration', 1440, 'durasi olahraga'],
       ['exerciseSets', 1000, 'jumlah set'],
       ['exerciseReps', 10000, 'jumlah repetisi']
     ];
@@ -1920,24 +2069,46 @@ load() {
       values[id] = text === '' ? 0 : Number(text);
     }
     const hadDay = Boolean(this.state.wellness.days[date]);
+    const previousDay = hadDay ? { ...this.state.wellness.days[date] } : null;
     const day = this.getWellnessDay(date);
     if (!Array.isArray(day.exerciseSessions)) day.exerciseSessions = [];
+    const sessions = day.exerciseSessions;
+    const savedAt = new Date().toISOString();
+    const now = Date.parse(savedAt);
+    const latestIndex = sessions.reduce((latest, item, index) => {
+      const itemTime = Date.parse(String(item.savedAt || ''));
+      if (!Number.isFinite(itemTime)) return latest;
+      if (latest < 0 || itemTime > Date.parse(String(sessions[latest].savedAt || ''))) return index;
+      return latest;
+    }, -1);
+    const latest = latestIndex >= 0 ? sessions[latestIndex] : null;
+    const latestTime = latest ? Date.parse(String(latest.savedAt || '')) : NaN;
+    const updateExisting = latest && Number.isFinite(latestTime) && now - latestTime >= 0 &&
+      now - latestTime <= 60 * 60 * 1000;
+    const sessionNumber = updateExisting
+      ? Number(latest.sessionNumber) || latestIndex + 1
+      : sessions.reduce((max, item, index) => Math.max(max, Number(item.sessionNumber) || index + 1), 0) + 1;
     const session = {
-      id: this.createExerciseSessionId(),
+      id: updateExisting ? latest.id : this.createExerciseSessionId(),
       type,
-      duration: values.exerciseDuration,
       sets: values.exerciseSets,
       reps: values.exerciseReps,
-      done: document.getElementById('exerciseDone').checked,
-      savedAt: new Date().toISOString()
+      sessionNumber,
+      savedAt
     };
-    day.exerciseSessions.push(session);
+    if (updateExisting) sessions[latestIndex] = session;
+    else sessions.push(session);
     if (!this.save()) {
-      day.exerciseSessions.pop();
-      if (!hadDay) delete this.state.wellness.days[date];
+      if (previousDay) this.state.wellness.days[date] = previousDay;
+      else delete this.state.wellness.days[date];
       return false;
     }
     this.renderWellness();
+    this.syncWellnessRecord(date, 'exercise', { session }, savedAt)
+      .catch(error => {
+        console.error('Sinkronisasi sesi olahraga gagal:', error);
+        showToast(`Sesi olahraga tersimpan lokal, tetapi gagal dikirim ke Sheets: ${error.message}`);
+      });
     showToast('Log olahraga disimpan terpisah.');
     return true;
   },
@@ -1968,12 +2139,23 @@ load() {
     day.stretchDone = stretchDone;
     day.healthyHabitName = healthyHabitName;
     day.healthyHabitDone = healthyHabitDone;
+    const savedAt = new Date().toISOString();
+    day.healthySavedAt = savedAt;
     if (!this.save()) {
       if (previousDay) this.state.wellness.days[date] = previousDay;
       else delete this.state.wellness.days[date];
       return false;
     }
     this.renderWellnessHistory();
+    this.syncWellnessRecord(date, 'habits', {
+      sleepHours,
+      stretchDone,
+      healthyHabitName,
+      healthyHabitDone
+    }, savedAt).catch(error => {
+      console.error('Sinkronisasi kebiasaan Hidup Sehat gagal:', error);
+      showToast(`Kebiasaan sehat tersimpan lokal, tetapi gagal dikirim ke Sheets: ${error.message}`);
+    });
     showToast('Kebiasaan sehat disimpan terpisah.');
     return true;
   },
@@ -2092,19 +2274,15 @@ load() {
       ? data.exerciseSessions
       : (data.exerciseType ? [{
           type: data.exerciseType,
-          duration: data.exerciseDuration,
           sets: data.exerciseSets,
-          reps: data.exerciseReps,
-          done: data.exerciseDone
+          reps: data.exerciseReps
         }] : []);
     const latestExercise = sessions.length ? sessions[sessions.length - 1] : {};
     document.getElementById('waterMl').value = data.waterMl || 0;
     document.getElementById('waterTarget').value = data.waterTargetMl || this.state.wellness.targetMl || 2000;
     this.renderExerciseTypes(latestExercise.type || '');
-    document.getElementById('exerciseDuration').value = latestExercise.duration || '';
     document.getElementById('exerciseSets').value = latestExercise.sets || '';
     document.getElementById('exerciseReps').value = latestExercise.reps || '';
-    document.getElementById('exerciseDone').checked = Boolean(latestExercise.done);
     document.getElementById('sleepHours').value = data.sleepHours === 0 ? '0' : (data.sleepHours || '');
     document.getElementById('stretchDone').checked = Boolean(data.stretchDone);
     document.getElementById('healthyHabitName').value = data.healthyHabitName || '';
@@ -2145,7 +2323,7 @@ load() {
       const waterAmount = Number(data.waterMl) || 0;
       const waterTarget = Number(data.waterTargetMl) || Number(this.state.wellness.targetMl) || 2000;
       const waterText = document.createElement('p');
-      waterText.textContent = `${waterAmount} ml dari target ${waterTarget} ml`;
+      waterText.textContent = `${waterAmount} ml dari target ${waterTarget} ml - ${this.formatSavedTime(data.waterSavedAt)}`;
       const progressTrack = document.createElement('div');
       progressTrack.className = 'progress-track wellness-history-progress';
       const progressFill = document.createElement('div');
@@ -2159,10 +2337,8 @@ load() {
         ? data.exerciseSessions
         : (data.exerciseType ? [{
             type: data.exerciseType,
-            duration: data.exerciseDuration,
             sets: data.exerciseSets,
-            reps: data.exerciseReps,
-            done: data.exerciseDone
+              reps: data.exerciseReps
           }] : []);
       if (sessions.length) {
         const exercise = document.createElement('section');
@@ -2175,12 +2351,11 @@ load() {
           const item = document.createElement('p');
           item.className = 'wellness-exercise-item';
           const details = [
-            session.duration ? `${session.duration} menit` : '',
             session.sets ? `${session.sets} set` : '',
-            session.reps ? `${session.reps} repetisi` : '',
-            session.done ? 'Selesai' : ''
+            session.reps ? `${session.reps} repetisi` : ''
           ].filter(Boolean);
-          item.textContent = `${index + 1}. ${session.type || data.exerciseType || 'Olahraga'}${details.length ? ` · ${details.join(' · ')}` : ''}`;
+          const sessionNumber = Number(session.sessionNumber) || index + 1;
+          item.textContent = `Sesi ${sessionNumber} · ${session.type || data.exerciseType || 'Olahraga'}${details.length ? ` · ${details.join(' · ')}` : ''} - ${this.formatSavedTime(session.savedAt)}`;
           list.appendChild(item);
         });
         exercise.append(exerciseTitle, list);
@@ -2198,7 +2373,7 @@ load() {
         const healthyTitle = document.createElement('h3');
         healthyTitle.textContent = 'Kebiasaan sehat';
         const healthyText = document.createElement('p');
-        healthyText.textContent = habits.join(' · ');
+        healthyText.textContent = `${habits.join(' · ')} - ${this.formatSavedTime(data.healthySavedAt)}`;
         healthy.append(healthyTitle, healthyText);
         card.appendChild(healthy);
       }

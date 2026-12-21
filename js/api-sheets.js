@@ -15,6 +15,7 @@ const SheetsAPI = {
     DzikirCustom: [],
     DzikirLog: [],
     JenisOlahraga: [],
+    HidupSehatLog: [],
     'Progres Ibadah': [],
     'Pemantauan siklus': []
   },
@@ -66,7 +67,7 @@ const SheetsAPI = {
 
   isQueueable(sheet, action) {
     return (action === 'create' &&
-      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheet)) ||
+      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan', 'HidupSehatLog'].includes(sheet)) ||
       (sheet === 'Target' && action === 'complete_target') ||
       (sheet === 'HabitLog' && action === 'toggle_habit_log');
   },
@@ -172,6 +173,7 @@ const SheetsAPI = {
           DzikirCustom: Array.isArray(parsed.DzikirCustom) ? parsed.DzikirCustom : [],
           DzikirLog: Array.isArray(parsed.DzikirLog) ? parsed.DzikirLog : [],
           JenisOlahraga: Array.isArray(parsed.JenisOlahraga) ? parsed.JenisOlahraga : [],
+          HidupSehatLog: Array.isArray(parsed.HidupSehatLog) ? parsed.HidupSehatLog : [],
           'Progres Ibadah': Array.isArray(parsed['Progres Ibadah']) ? parsed['Progres Ibadah'] : [],
           'Pemantauan siklus': Array.isArray(parsed['Pemantauan siklus']) ? parsed['Pemantauan siklus'] : []
         };
@@ -229,6 +231,7 @@ const SheetsAPI = {
       const cachedCustomDhikr = this.state.DzikirCustom || [];
       const cachedDhikrLog = this.state.DzikirLog || [];
       const cachedExerciseTypes = this.state.JenisOlahraga || [];
+      const cachedWellnessLog = this.state.HidupSehatLog || [];
       const cachedIbadahProgress = this.state['Progres Ibadah'] || [];
       const cachedCycleData = this.state['Pemantauan siklus'] || [];
       this.state = {
@@ -242,6 +245,7 @@ const SheetsAPI = {
         DzikirCustom: Array.isArray(incoming.DzikirCustom) ? incoming.DzikirCustom : cachedCustomDhikr,
         DzikirLog: Array.isArray(incoming.DzikirLog) ? incoming.DzikirLog : cachedDhikrLog,
         JenisOlahraga: Array.isArray(incoming.JenisOlahraga) ? incoming.JenisOlahraga : cachedExerciseTypes,
+        HidupSehatLog: Array.isArray(incoming.HidupSehatLog) ? incoming.HidupSehatLog : cachedWellnessLog,
         'Progres Ibadah': Array.isArray(incoming['Progres Ibadah'])
           ? incoming['Progres Ibadah']
           : cachedIbadahProgress,
@@ -427,6 +431,7 @@ const SheetsAPI = {
       name: entry.name,
       count: Number(entry.count) || 0,
       target: Number(entry.target) || 33,
+      sessionNumber: Number(entry.sessionNumber) || 1,
       updatedAt: entry.updatedAt || new Date().toISOString()
     };
     try {
@@ -449,6 +454,7 @@ const SheetsAPI = {
         nama_dzikir: payload.name,
         jumlah: payload.count,
         target: payload.target,
+        sesi: payload.sessionNumber,
         updated_at: payload.updatedAt
       };
       const rows = [...(this.state.DzikirLog || [])];
@@ -506,7 +512,7 @@ const SheetsAPI = {
   async mutate(sheet, action, payload = {}, id = null) {
     let apiUrl = getApiUrl();
     const publicCreate = action === 'create' &&
-      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan'].includes(sheet);
+      ['Doa', 'Kalender', 'Target', 'Keuangan', 'Catatan', 'HidupSehatLog'].includes(sheet);
     const mutationId = id || payload.id || (publicCreate ? this.createMutationId() : null);
     const mutationPayload = publicCreate ? { ...payload, id: mutationId } : payload;
     if (!apiUrl) {
@@ -555,6 +561,13 @@ const SheetsAPI = {
         }
         showToast(json.error || 'PIN tidak valid.');
       } else {
+        if (sheet === 'HidupSehatLog' && action === 'create') {
+          const row = { ...mutationPayload, id: json.id || mutationId };
+          if (!(this.state.HidupSehatLog || []).some(item => String(item.id) === String(row.id))) {
+            this.state.HidupSehatLog = [...(this.state.HidupSehatLog || []), row];
+            this.saveCache();
+          }
+        }
         if (pin) setSessionPinForToday(pin);
         this.isSynced = true;
         window.updateAdminUiState?.();

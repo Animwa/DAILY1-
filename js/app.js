@@ -331,6 +331,7 @@ async function fullSync() {
   if (ok) {
     await PersonalTrackerModule.syncIbadahFromSheets();
     await PersonalTrackerModule.syncDhikrLogsFromSheets();
+    PersonalTrackerModule.syncWellnessFromSheets();
     DoaCustomModule.render();
     TrackerKeuanganModule.renderAll();
     PersonalTrackerModule.renderAll();

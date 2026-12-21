@@ -408,7 +408,7 @@ const TrackerKeuanganModule = {
       const statusBadge = document.createElement('span');
       statusBadge.className = 'badge';
       statusBadge.textContent = isDone
-        ? `Sudah dilaksanakan (${formatDateLongID(targetDate)})`
+        ? `Sudah dilaksanakan (${formatDateLongID(targetDate)}${log && log.saved_at ? ` · ${this.formatSavedTime(log.saved_at)}` : ''})`
         : `Belum dilaksanakan (${formatDateLongID(targetDate)})`;
       card.appendChild(statusBadge);
       const streak = this.getHabitStreak(habit.id, targetDate);
@@ -438,7 +438,8 @@ const TrackerKeuanganModule = {
           habit_id: habit.id,
           tanggal: targetDate,
           status: nextStatus ? 'done' : 'pending',
-          catatan_viewer: nextNote
+          catatan_viewer: nextNote,
+          saved_at: new Date().toISOString()
         });
         if (res && res.ok) {
           showToast('Status & catatan habit tersimpan');
@@ -505,7 +506,8 @@ const TrackerKeuanganModule = {
       groupedByDate[d].push({
         nama: hName,
         selesai: l.status === 'done',
-        catatan: l.catatan_viewer ? String(l.catatan_viewer).trim() : ''
+        catatan: l.catatan_viewer ? String(l.catatan_viewer).trim() : '',
+        savedAt: l.saved_at || ''
       });
     });
 
@@ -532,14 +534,26 @@ const TrackerKeuanganModule = {
         const p = document.createElement('p');
         p.className = 'recap-item';
         const statusMark = entry.selesai ? '✓' : '•';
+        const statusText = entry.selesai ? 'Selesai' : 'Belum selesai';
+        const savedTime = entry.savedAt ? ` - ${this.formatSavedTime(entry.savedAt)}` : '';
         p.textContent = entry.catatan
-          ? `${statusMark} ${entry.nama} — ${entry.catatan}`
-          : `${statusMark} ${entry.nama}`;
+          ? `${statusMark} ${entry.nama} - ${statusText}${savedTime} — ${entry.catatan}`
+          : `${statusMark} ${entry.nama} - ${statusText}${savedTime}`;
         box.appendChild(p);
       });
 
       recapContainer.appendChild(box);
     });
+  },
+
+  formatSavedTime(value) {
+    const timestamp = Date.parse(String(value || ''));
+    if (Number.isNaN(timestamp)) return 'waktu tidak tersedia';
+    return new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(new Date(timestamp)).replace(':', '.');
   },
 
   renderTargets() {
