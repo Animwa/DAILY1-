@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'mydaily-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v20`;
+const CACHE_NAME = `${CACHE_PREFIX}v23`;
 const APP_ASSETS = [
   './',
   './index.html',
@@ -60,6 +60,14 @@ self.addEventListener('fetch', event => {
   if (!isAppAsset) return;
 
   event.respondWith(
-    caches.match(request).then(cached => cached || fetch(request))
+    fetch(request)
+      .then(response => {
+        if (response && response.ok) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });

@@ -6,6 +6,9 @@ dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', mea
     wellness: { targetMl: 2000, days: {} }
   },
   dhikrSyncTimers: {},
+  dhikrGlobalSyncTimer: null,
+  dhikrSyncInFlight: false,
+  dhikrSyncQueued: false,
   dhikrHistoryLimit: 14,
   ibadahHistoryLimit: 30,
   wellnessHistoryLimit: 14,
@@ -551,7 +554,6 @@ load() {
   },
 
   scheduleDhikrSync(entry) {
-    const recordId = entry.recordId;
     if (!getApiUrl()) {
       this.setDhikrSyncStatus(
         'Progres dzikir tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
@@ -567,15 +569,19 @@ load() {
       return;
     }
 
-    clearTimeout(this.dhikrSyncTimers[recordId]);
+    if (entry && entry.recordId && this.dhikrSyncTimers[entry.recordId]) {
+      clearTimeout(this.dhikrSyncTimers[entry.recordId]);
+      delete this.dhikrSyncTimers[entry.recordId];
+    }
+    clearTimeout(this.dhikrGlobalSyncTimer);
     this.setDhikrSyncStatus('Perubahan counter disimpan lokal; menunggu sinkronisasi…', 'loading');
-    this.dhikrSyncTimers[recordId] = setTimeout(() => {
-      delete this.dhikrSyncTimers[recordId];
+    this.dhikrGlobalSyncTimer = setTimeout(() => {
+      this.dhikrGlobalSyncTimer = null;
       this.syncDhikrLogsFromSheets().catch(error => {
         console.error('Sinkronisasi riwayat dzikir gagal:', error);
         this.setDhikrSyncStatus(`Progres tersimpan lokal. Sinkronisasi gagal: ${error.message}`, 'error');
       });
-    }, 450);
+    }, 650);
   },
 
   async syncDhikrLogsFromSheets() {
@@ -594,7 +600,14 @@ load() {
       return false;
     }
 
-    this.setDhikrSyncStatus('Menggabungkan riwayat dzikir dan mengirim perubahan…', 'loading');
+    if (this.dhikrSyncInFlight) {
+      this.dhikrSyncQueued = true;
+      return true;
+    }
+
+    this.dhikrSyncInFlight = true;
+    try {
+      this.setDhikrSyncStatus('Menggabungkan riwayat dzikir dan mengirim perubahan…', 'loading');
     const localRecords = [];
     Object.keys(this.state.dhikr.days).forEach(date => {
       Object.keys(this.state.dhikr.days[date] || {}).forEach(key => {
@@ -712,13 +725,27 @@ load() {
     if (failed) errors.push('sebagian progres masih tersimpan lokal');
     if (invalidRows) errors.push(`${invalidRows} baris spreadsheet tidak valid`);
     const hasErrors = errors.length > 0;
-    this.setDhikrSyncStatus(
-      hasErrors
-        ? `${errors.join('; ')}. Periksa data lalu sinkronkan kembali.`
-        : 'Riwayat dzikir tersinkron dengan spreadsheet.',
-      hasErrors ? 'error' : 'synced'
-    );
-    return !hasErrors;
+      this.setDhikrSyncStatus(
+        hasErrors
+          ? `${errors.join('; ')}. Periksa data lalu sinkronkan kembali.`
+          : 'Riwayat dzikir tersinkron dengan spreadsheet.',
+        hasErrors ? 'error' : 'synced'
+      );
+      return !hasErrors;
+    } finally {
+      this.dhikrSyncInFlight = false;
+      if (this.dhikrSyncQueued) {
+        this.dhikrSyncQueued = false;
+        clearTimeout(this.dhikrGlobalSyncTimer);
+        this.dhikrGlobalSyncTimer = setTimeout(() => {
+          this.dhikrGlobalSyncTimer = null;
+          this.syncDhikrLogsFromSheets().catch(error => {
+            console.error('Sinkronisasi ulang riwayat dzikir gagal:', error);
+            this.setDhikrSyncStatus(`Progres tersimpan lokal. Sinkronisasi gagal: ${error.message}`, 'error');
+          });
+        }, 250);
+      }
+    }
   },
 
  playTargetSound() {
@@ -2121,6 +2148,16 @@ load() {
     const sessions = day.exerciseSessions;
     const savedAt = new Date().toISOString();
     const now = Date.parse(savedAt);
+    const oneHourMs = 60 * 60 * 1000;
+    const normalizedType = type.toLowerCase();
+    const sameTypeIndex = sessions.reduce((latest, item, index) => {
+      const itemType = String(item.type || '').trim().toLowerCase();
+      if (itemType !== normalizedType) return latest;
+      const itemTime = Date.parse(String(item.savedAt || ''));
+      if (!Number.isFinite(itemTime) || now - itemTime < 0 || now - itemTime > oneHourMs) return latest;
+      if (latest < 0 || itemTime > Date.parse(String(sessions[latest].savedAt || ''))) return index;
+      return latest;
+    }, -1);
     const latestIndex = sessions.reduce((latest, item, index) => {
       const itemTime = Date.parse(String(item.savedAt || ''));
       if (!Number.isFinite(itemTime)) return latest;
@@ -2129,20 +2166,28 @@ load() {
     }, -1);
     const latest = latestIndex >= 0 ? sessions[latestIndex] : null;
     const latestTime = latest ? Date.parse(String(latest.savedAt || '')) : NaN;
-    const updateExisting = latest && Number.isFinite(latestTime) && now - latestTime >= 0 &&
-      now - latestTime <= 60 * 60 * 1000;
+    const withinActiveSession = Boolean(
+      latest && Number.isFinite(latestTime) && now - latestTime >= 0 && now - latestTime <= oneHourMs
+    );
+    const updateExisting = sameTypeIndex >= 0;
+    const maxSessionNumber = sessions.reduce(
+      (max, item, index) => Math.max(max, Number(item.sessionNumber) || index + 1),
+      0
+    );
     const sessionNumber = updateExisting
-      ? Number(latest.sessionNumber) || latestIndex + 1
-      : sessions.reduce((max, item, index) => Math.max(max, Number(item.sessionNumber) || index + 1), 0) + 1;
+      ? Number(sessions[sameTypeIndex].sessionNumber) || sameTypeIndex + 1
+      : withinActiveSession
+        ? Number(latest.sessionNumber) || maxSessionNumber || 1
+        : maxSessionNumber + 1;
     const session = {
-      id: updateExisting ? latest.id : this.createExerciseSessionId(),
+      id: updateExisting ? sessions[sameTypeIndex].id : this.createExerciseSessionId(),
       type,
       sets: values.exerciseSets,
       reps: values.exerciseReps,
       sessionNumber,
       savedAt
     };
-    if (updateExisting) sessions[latestIndex] = session;
+    if (updateExisting) sessions[sameTypeIndex] = session;
     else sessions.push(session);
     if (!this.save()) {
       if (previousDay) this.state.wellness.days[date] = previousDay;
@@ -2155,7 +2200,7 @@ load() {
         console.error('Sinkronisasi sesi olahraga gagal:', error);
         showToast(`Sesi olahraga tersimpan lokal, tetapi gagal dikirim ke Sheets: ${error.message}`);
       });
-    showToast('Log olahraga disimpan terpisah.');
+    showToast(updateExisting ? 'Log olahraga diperbarui.' : 'Log olahraga ditambahkan.');
     return true;
   },
 
