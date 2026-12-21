@@ -864,36 +864,82 @@ load() {
     }
     days.forEach(date => {
       const data = this.state.dhikr.days[date] || {};
-      const entries = Object.keys(data)
-        .filter(key => Number(data[key].count) > 0)
-        .sort((left, right) =>
-          this.getDhikrUpdatedTimestamp(data[right]) - this.getDhikrUpdatedTimestamp(data[left]) ||
-          left.localeCompare(right)
-        );
-      if (!entries.length) return;
+      const validKeys = Object.keys(data).filter(key => Number(data[key] && data[key].count) > 0);
+      if (!validKeys.length) return;
+
+      const sessionMap = new Map();
+      validKeys.forEach(key => {
+        const entry = data[key];
+        const sessionNumber = Number(entry.sessionNumber) > 0 ? Number(entry.sessionNumber) : 1;
+        if (!sessionMap.has(sessionNumber)) sessionMap.set(sessionNumber, []);
+        sessionMap.get(sessionNumber).push({ key, entry });
+      });
+
       const row = document.createElement('div');
-      row.className = 'recap-day-card';
+      row.className = 'recap-day-card dhikr-day-card';
       const title = document.createElement('strong');
       title.textContent = formatDateLongID(date);
       row.appendChild(title);
-      entries.forEach(key => {
-        const entry = data[key];
-        const info = this.getDhikrInfoById(entry.dhikrId || key);
-        const item = document.createElement('div');
-        item.className = 'dhikr-history-item';
-        const name = String(entry.name || info.name || 'Dzikir');
-        const summary = document.createElement('span');
-        summary.className = 'dhikr-history-summary';
-        const sessionNumber = Number(entry.sessionNumber) || 0;
-        summary.textContent = `${name} ${Number(entry.count) || 0}x${sessionNumber > 1 ? ` · Sesi ${sessionNumber}` : ''}`;
-        const savedTime = document.createElement('time');
-        savedTime.className = 'dhikr-history-time';
-        savedTime.textContent = ` - ${this.formatDhikrSavedTime(entry.updatedAt)}`;
-        const updatedTimestamp = this.getDhikrUpdatedTimestamp(entry);
-        if (updatedTimestamp) savedTime.dateTime = new Date(updatedTimestamp).toISOString();
-        item.append(summary, savedTime);
-        row.appendChild(item);
+
+      const sessionList = document.createElement('div');
+      sessionList.className = 'dhikr-session-list';
+
+      const sortedSessions = Array.from(sessionMap.entries()).sort((a, b) => a[0] - b[0]);
+      sortedSessions.forEach(([sessionNumber, items]) => {
+        const sortedItems = items.sort((left, right) =>
+          this.getDhikrUpdatedTimestamp(left.entry) - this.getDhikrUpdatedTimestamp(right.entry) ||
+          left.key.localeCompare(right.key)
+        );
+
+        const sessionBox = document.createElement('section');
+        sessionBox.className = 'dhikr-session-box';
+
+        const sessionHeader = document.createElement('div');
+        sessionHeader.className = 'dhikr-session-header';
+        const sessionTitle = document.createElement('span');
+        sessionTitle.className = 'dhikr-session-title';
+        sessionTitle.textContent = `Sesi ${sessionNumber}`;
+        const sessionCount = document.createElement('span');
+        sessionCount.className = 'dhikr-session-count';
+        sessionCount.textContent = `${sortedItems.length} dzikir`;
+        sessionHeader.append(sessionTitle, sessionCount);
+
+        const grid = document.createElement('div');
+        grid.className = 'dhikr-session-grid';
+
+        sortedItems.forEach(({ key, entry }) => {
+          const info = this.getDhikrInfoById(entry.dhikrId || key);
+          const tile = document.createElement('div');
+          tile.className = 'dhikr-grid-tile';
+
+          const top = document.createElement('div');
+          top.className = 'dhikr-grid-tile-top';
+          const name = String(entry.name || info.name || 'Dzikir');
+          const summary = document.createElement('span');
+          summary.className = 'dhikr-history-summary';
+          summary.textContent = name;
+          const qty = document.createElement('span');
+          qty.className = 'dhikr-history-qty';
+          qty.textContent = `${Number(entry.count) || 0}x`;
+          top.append(summary, qty);
+
+          const savedTime = document.createElement('time');
+          savedTime.className = 'dhikr-history-time';
+          const updatedTimestamp = this.getDhikrUpdatedTimestamp(entry);
+          savedTime.textContent = updatedTimestamp
+            ? `Pukul ${this.formatDhikrSavedTime(entry.updatedAt)}`
+            : 'waktu tidak tersedia';
+          if (updatedTimestamp) savedTime.dateTime = new Date(updatedTimestamp).toISOString();
+
+          tile.append(top, savedTime);
+          grid.appendChild(tile);
+        });
+
+        sessionBox.append(sessionHeader, grid);
+        sessionList.appendChild(sessionBox);
       });
+
+      row.appendChild(sessionList);
       container.appendChild(row);
     });
     if (!container.childElementCount) {
@@ -2316,14 +2362,29 @@ load() {
       const title = document.createElement('strong');
       title.textContent = formatDateLongID(date);
       card.appendChild(title);
+      const createSavedTimeEl = value => {
+        const timeEl = document.createElement('time');
+        timeEl.className = 'history-saved-time';
+        const timestamp = Date.parse(String(value || ''));
+        timeEl.textContent = Number.isNaN(timestamp)
+          ? 'waktu tidak tersedia'
+          : `Pukul ${this.formatSavedTime(value)}`;
+        if (!Number.isNaN(timestamp)) timeEl.dateTime = new Date(timestamp).toISOString();
+        return timeEl;
+      };
+
       const water = document.createElement('section');
       water.className = 'wellness-history-section';
       const waterTitle = document.createElement('h3');
       waterTitle.textContent = 'Minum air putih';
       const waterAmount = Number(data.waterMl) || 0;
       const waterTarget = Number(data.waterTargetMl) || Number(this.state.wellness.targetMl) || 2000;
-      const waterText = document.createElement('p');
-      waterText.textContent = `${waterAmount} ml dari target ${waterTarget} ml - ${this.formatSavedTime(data.waterSavedAt)}`;
+      const waterText = document.createElement('div');
+      waterText.className = 'history-entry-row';
+      const waterContent = document.createElement('span');
+      waterContent.className = 'history-entry-content';
+      waterContent.textContent = `${waterAmount} ml dari target ${waterTarget} ml`;
+      waterText.append(waterContent, createSavedTimeEl(data.waterSavedAt));
       const progressTrack = document.createElement('div');
       progressTrack.className = 'progress-track wellness-history-progress';
       const progressFill = document.createElement('div');
@@ -2338,7 +2399,7 @@ load() {
         : (data.exerciseType ? [{
             type: data.exerciseType,
             sets: data.exerciseSets,
-              reps: data.exerciseReps
+            reps: data.exerciseReps
           }] : []);
       if (sessions.length) {
         const exercise = document.createElement('section');
@@ -2348,14 +2409,17 @@ load() {
         const list = document.createElement('div');
         list.className = 'wellness-exercise-list';
         sessions.forEach((session, index) => {
-          const item = document.createElement('p');
-          item.className = 'wellness-exercise-item';
+          const item = document.createElement('div');
+          item.className = 'wellness-exercise-item history-entry-row';
+          const content = document.createElement('span');
+          content.className = 'history-entry-content';
           const details = [
             session.sets ? `${session.sets} set` : '',
             session.reps ? `${session.reps} repetisi` : ''
           ].filter(Boolean);
           const sessionNumber = Number(session.sessionNumber) || index + 1;
-          item.textContent = `Sesi ${sessionNumber} · ${session.type || data.exerciseType || 'Olahraga'}${details.length ? ` · ${details.join(' · ')}` : ''} - ${this.formatSavedTime(session.savedAt)}`;
+          content.textContent = `Sesi ${sessionNumber} · ${session.type || data.exerciseType || 'Olahraga'}${details.length ? ` · ${details.join(' · ')}` : ''}`;
+          item.append(content, createSavedTimeEl(session.savedAt));
           list.appendChild(item);
         });
         exercise.append(exerciseTitle, list);
@@ -2372,8 +2436,12 @@ load() {
         healthy.className = 'wellness-history-section';
         const healthyTitle = document.createElement('h3');
         healthyTitle.textContent = 'Kebiasaan sehat';
-        const healthyText = document.createElement('p');
-        healthyText.textContent = `${habits.join(' · ')} - ${this.formatSavedTime(data.healthySavedAt)}`;
+        const healthyText = document.createElement('div');
+        healthyText.className = 'history-entry-row';
+        const healthyContent = document.createElement('span');
+        healthyContent.className = 'history-entry-content';
+        healthyContent.textContent = habits.join(' · ');
+        healthyText.append(healthyContent, createSavedTimeEl(data.healthySavedAt));
         healthy.append(healthyTitle, healthyText);
         card.appendChild(healthy);
       }

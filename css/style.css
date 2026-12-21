@@ -1091,6 +1091,95 @@ textarea::placeholder {
   padding-left: 6px;
 }
 
+.history-entry-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.history-entry-content {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.history-saved-time {
+  flex: 0 0 auto;
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dhikr-day-card {
+  gap: 10px;
+}
+
+.dhikr-session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dhikr-session-box {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dhikr-session-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dhikr-session-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.dhikr-session-count {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.dhikr-session-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+}
+
+.dhikr-grid-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  min-width: 0;
+}
+
+.dhikr-grid-tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .dhikr-history-item {
   display: flex;
   flex-wrap: wrap;
@@ -1103,13 +1192,24 @@ textarea::placeholder {
 
 .dhikr-history-summary {
   min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.dhikr-history-qty {
+  flex: 0 0 auto;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .dhikr-history-time {
   flex: 0 0 auto;
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .ibadah-day-card { gap: 10px; }
@@ -1229,6 +1329,7 @@ textarea::placeholder {
   padding: 8px;
   border-radius: 9px;
   background: var(--surface);
+  font-size: 0.82rem;
 }
 .wellness-history-progress { margin-top: 2px; }
 .exercise-type-admin-row {
@@ -1702,6 +1803,14 @@ html[data-theme="dark"] .modal,
 html[data-theme="dark"] .recap-day-card,
 html[data-theme="dark"] .list-row {
   border-color: var(--border);
+}
+
+html[data-theme="dark"] .dhikr-session-box {
+  background: var(--bg);
+}
+
+html[data-theme="dark"] .dhikr-grid-tile {
+  background: var(--surface-alt);
 }
 
 html[data-theme="dark"] .dark-card {

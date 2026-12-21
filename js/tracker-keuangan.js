@@ -531,14 +531,26 @@ const TrackerKeuanganModule = {
       box.appendChild(head);
 
       groupedByDate[dateKey].forEach(entry => {
-        const p = document.createElement('p');
-        p.className = 'recap-item';
+        const p = document.createElement('div');
+        p.className = 'recap-item history-entry-row';
+        const content = document.createElement('span');
+        content.className = 'history-entry-content';
         const statusMark = entry.selesai ? '✓' : '•';
         const statusText = entry.selesai ? 'Selesai' : 'Belum selesai';
-        const savedTime = entry.savedAt ? ` - ${this.formatSavedTime(entry.savedAt)}` : '';
-        p.textContent = entry.catatan
-          ? `${statusMark} ${entry.nama} - ${statusText}${savedTime} — ${entry.catatan}`
-          : `${statusMark} ${entry.nama} - ${statusText}${savedTime}`;
+        content.textContent = entry.catatan
+          ? `${statusMark} ${entry.nama} - ${statusText} — ${entry.catatan}`
+          : `${statusMark} ${entry.nama} - ${statusText}`;
+        p.appendChild(content);
+
+        if (entry.savedAt) {
+          const savedTime = document.createElement('time');
+          savedTime.className = 'history-saved-time';
+          const formatted = this.formatSavedTime(entry.savedAt);
+          const timestamp = Date.parse(String(entry.savedAt || ''));
+          savedTime.textContent = Number.isNaN(timestamp) ? formatted : `Pukul ${formatted}`;
+          if (!Number.isNaN(timestamp)) savedTime.dateTime = new Date(timestamp).toISOString();
+          p.appendChild(savedTime);
+        }
         box.appendChild(p);
       });
 
