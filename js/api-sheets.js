@@ -234,6 +234,8 @@ const SheetsAPI = {
       const cachedWellnessLog = this.state.HidupSehatLog || [];
       const cachedIbadahProgress = this.state['Progres Ibadah'] || [];
       const cachedCycleData = this.state['Pemantauan siklus'] || [];
+      const dhikrProtected = typeof PersonalTrackerModule !== 'undefined' &&
+        (PersonalTrackerModule.dhikrIsSaving || PersonalTrackerModule.hasDirtyDhikr?.());
       this.state = {
         Doa: Array.isArray(incoming.Doa) ? incoming.Doa : [],
         Kalender: Array.isArray(incoming.Kalender) ? incoming.Kalender : [],
@@ -243,7 +245,9 @@ const SheetsAPI = {
         Keuangan: Array.isArray(incoming.Keuangan) ? incoming.Keuangan : [],
         Catatan: Array.isArray(incoming.Catatan) ? incoming.Catatan : [],
         DzikirCustom: Array.isArray(incoming.DzikirCustom) ? incoming.DzikirCustom : cachedCustomDhikr,
-        DzikirLog: Array.isArray(incoming.DzikirLog) ? incoming.DzikirLog : cachedDhikrLog,
+        DzikirLog: dhikrProtected
+          ? cachedDhikrLog
+          : (Array.isArray(incoming.DzikirLog) ? incoming.DzikirLog : cachedDhikrLog),
         JenisOlahraga: Array.isArray(incoming.JenisOlahraga) ? incoming.JenisOlahraga : cachedExerciseTypes,
         HidupSehatLog: Array.isArray(incoming.HidupSehatLog) ? incoming.HidupSehatLog : cachedWellnessLog,
         'Progres Ibadah': Array.isArray(incoming['Progres Ibadah'])
@@ -296,8 +300,10 @@ const SheetsAPI = {
       });
       const json = await res.json();
       if (!json.ok) {
-        clearSessionPin();
-        window.updateAdminUiState?.();
+        if (/PIN/i.test(String(json.error || ''))) {
+          clearSessionPin();
+          window.updateAdminUiState?.();
+        }
         return { ok: false, error: json.error || 'Gagal memuat data siklus.' };
       }
 
@@ -555,11 +561,11 @@ const SheetsAPI = {
       });
       const json = await res.json();
       if (!json.ok) {
-        if (requiresPin) {
+        if (requiresPin && /PIN/i.test(String(json.error || ''))) {
           clearSessionPin();
           window.updateAdminUiState?.();
         }
-        showToast(json.error || 'PIN tidak valid.');
+        showToast(json.error || 'Gagal menyimpan perubahan.');
       } else {
         if (sheet === 'HidupSehatLog' && action === 'create') {
           const row = { ...mutationPayload, id: json.id || mutationId };

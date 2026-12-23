@@ -9,6 +9,8 @@ dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', mea
   dhikrGlobalSyncTimer: null,
   dhikrSyncInFlight: false,
   dhikrSyncQueued: false,
+  dhikrIsSaving: false,
+  pendingDhikrSwitchKey: null,
   dhikrHistoryLimit: 14,
   ibadahHistoryLimit: 30,
   wellnessHistoryLimit: 14,
@@ -333,6 +335,13 @@ load() {
         meaning.textContent = String(entry.arti);
         card.appendChild(meaning);
       }
+      const selectBtn = document.createElement('button');
+      selectBtn.type = 'button';
+      selectBtn.className = 'btn-secondary sm';
+      selectBtn.textContent = 'Pilih dzikir';
+      selectBtn.addEventListener('click', () => this.pindahDzikir(`shared-${String(entry.id)}`));
+      card.appendChild(selectBtn);
+
       const actions = document.createElement('div');
       actions.className = 'form-row admin-only-block';
       const edit = document.createElement('button');
@@ -553,38 +562,171 @@ load() {
     status.dataset.state = state;
   },
 
-  scheduleDhikrSync(entry) {
-    if (!getApiUrl()) {
+  hasDirtyDhikr() {
+    const days = this.state.dhikr && this.state.dhikr.days || {};
+    return Object.keys(days).some(date =>
+      Object.values(days[date] || {}).some(entry => entry && entry.dirty === true)
+    );
+  },
+
+  isCurrentDhikrDirty(date = getTodayISO()) {
+    const entry = this.getDhikrEntry(date);
+    return Boolean(entry && entry.dirty === true);
+  },
+
+  setDhikrSaveButtonsLocked(locked) {
+    const btnSaveNext = document.getElementById('btnSyncDhikr');
+    const btnAdd = document.getElementById('btnDhikrAdd');
+    const btnReset = document.getElementById('btnDhikrReset');
+    const select = document.getElementById('dhikrSelect');
+    const targetSelect = document.getElementById('dhikrTargetSelect');
+    const customTarget = document.getElementById('dhikrCustomTarget');
+    if (btnSaveNext) {
+      btnSaveNext.disabled = locked;
+      btnSaveNext.textContent = locked ? 'Menyimpan...' : 'Simpan & Selanjutnya';
+    }
+    if (btnAdd) btnAdd.disabled = locked;
+    if (btnReset) btnReset.disabled = locked;
+    if (select) select.disabled = locked;
+    if (targetSelect) targetSelect.disabled = locked;
+    if (customTarget) customTarget.disabled = locked;
+  },
+
+  scheduleDhikrSync() {
+    // Hitungan hanya disimpan lokal di state dan localStorage tanpa fetch/sync otomatis.
+    this.setDhikrSyncStatus(
+      'Hitungan tersimpan lokal (belum dikirim). Tekan "Simpan & Selanjutnya" untuk menyimpan.',
+      'local'
+    );
+  },
+
+  applyDhikrSwitch(targetKey) {
+    const select = document.getElementById('dhikrSelect');
+    if (!targetKey) return;
+    this.state.dhikr.selected = targetKey;
+    if (select) select.value = targetKey;
+    this.state.dhikr.target = this.getDhikrEntry().target || this.state.dhikr.target;
+    this.renderDhikr();
+    this.save();
+    if (this.isCurrentDhikrDirty()) {
       this.setDhikrSyncStatus(
-        'Progres dzikir tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
+        'Ada hitungan lokal belum dikirim untuk dzikir ini. Tekan "Simpan & Selanjutnya".',
         'local'
       );
-      return;
+    } else {
+      this.setDhikrSyncStatus(
+        'Hitungan disimpan di perangkat. Tekan "Simpan & Selanjutnya" untuk mengirim ke spreadsheet.',
+        'local'
+      );
+    }
+  },
+
+  pindahDzikir(targetKey) {
+    const select = document.getElementById('dhikrSelect');
+    const currentKey = this.state.dhikr.selected;
+    if (!targetKey || targetKey === currentKey) return false;
+    if (this.dhikrIsSaving) {
+      if (select) select.value = currentKey;
+      showToast('Tunggu proses simpan dzikir selesai terlebih dahulu.');
+      return false;
+    }
+    if (this.isCurrentDhikrDirty()) {
+      if (select) select.value = currentKey;
+      const entry = this.getDhikrEntry();
+      const modal = document.getElementById('dhikrDirtyModal');
+      const msg = document.getElementById('dhikrDirtyMessage');
+      if (modal && msg) {
+        this.pendingDhikrSwitchKey = targetKey;
+        msg.textContent = `Hitungan untuk ${entry.name || this.getDhikrInfo().name} (${Number(entry.count) || 0}x) belum disimpan ke spreadsheet. Simpan dulu sebelum pindah?`;
+        if (!modal.open) modal.showModal();
+      } else {
+        this.applyDhikrSwitch(targetKey);
+      }
+      return false;
+    }
+    this.applyDhikrSwitch(targetKey);
+    return true;
+  },
+
+  getNextDhikrKey() {
+    const select = document.getElementById('dhikrSelect');
+    if (!select) return this.state.dhikr.selected;
+    const options = Array.from(select.options).filter(option => !option.hidden && !option.disabled);
+    if (options.length <= 1) return this.state.dhikr.selected;
+    const currentIndex = options.findIndex(option => option.value === this.state.dhikr.selected);
+    const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % options.length : 0;
+    return options[nextIndex].value;
+  },
+
+  async saveCurrentDhikr() {
+    if (this.dhikrIsSaving) return false;
+    if (!getApiUrl()) {
+      if (typeof window.promptApiUrlForSync === 'function') {
+        const url = await window.promptApiUrlForSync();
+        if (!url) return false;
+      } else {
+        showToast('Atur URL spreadsheet terlebih dahulu.');
+        return false;
+      }
     }
     if (SheetsAPI.hasDhikrLogSheet === false) {
       this.setDhikrSyncStatus(
         'Backend belum mendukung riwayat dzikir. Perbarui Code.gs dan deploy ulang Web App.',
         'error'
       );
-      return;
+      showToast('Backend belum mendukung riwayat dzikir.');
+      return false;
     }
 
-    if (entry && entry.recordId && this.dhikrSyncTimers[entry.recordId]) {
-      clearTimeout(this.dhikrSyncTimers[entry.recordId]);
-      delete this.dhikrSyncTimers[entry.recordId];
+    const today = getTodayISO();
+    const dhikrId = this.state.dhikr.selected;
+    const entry = this.getDhikrEntry(today);
+    this.dhikrIsSaving = true;
+    this.setDhikrSaveButtonsLocked(true);
+    this.setDhikrSyncStatus(`Menyimpan ${entry.name || 'dzikir'} ke spreadsheet…`, 'loading');
+    try {
+      const result = await SheetsAPI.upsertDhikrLog(today, dhikrId, entry);
+      if (!result || !result.ok) {
+        entry.dirty = true;
+        this.save();
+        this.setDhikrSyncStatus(
+          `Gagal menyimpan ke spreadsheet: ${(result && result.error) || 'periksa koneksi'}. Angka lokal tetap aman.`,
+          'error'
+        );
+        return false;
+      }
+      entry.dirty = false;
+      entry.sheetSynced = true;
+      if (result.data && result.data.nama_dzikir) entry.name = String(result.data.nama_dzikir);
+      if (result.data && result.data.updated_at) entry.updatedAt = String(result.data.updated_at);
+      this.save();
+      this.renderDhikrHistory();
+      this.setDhikrSyncStatus(`${entry.name || 'Dzikir'} berhasil disimpan ke spreadsheet.`, 'synced');
+      showToast(`${entry.name || 'Dzikir'} (${Number(entry.count) || 0}x) tersimpan.`);
+      return true;
+    } catch (error) {
+      entry.dirty = true;
+      this.save();
+      this.setDhikrSyncStatus(`Gagal menyimpan: ${error.message}. Angka lokal tetap aman.`, 'error');
+      return false;
+    } finally {
+      this.dhikrIsSaving = false;
+      this.setDhikrSaveButtonsLocked(false);
     }
-    clearTimeout(this.dhikrGlobalSyncTimer);
-    this.setDhikrSyncStatus('Perubahan counter disimpan lokal; menunggu sinkronisasi…', 'loading');
-    this.dhikrGlobalSyncTimer = setTimeout(() => {
-      this.dhikrGlobalSyncTimer = null;
-      this.syncDhikrLogsFromSheets().catch(error => {
-        console.error('Sinkronisasi riwayat dzikir gagal:', error);
-        this.setDhikrSyncStatus(`Progres tersimpan lokal. Sinkronisasi gagal: ${error.message}`, 'error');
-      });
-    }, 650);
   },
 
-  async syncDhikrLogsFromSheets() {
+  async saveCurrentDhikrAndNext() {
+    const ok = await this.saveCurrentDhikr();
+    if (!ok) return false;
+    const nextKey = this.getNextDhikrKey();
+    if (nextKey && nextKey !== this.state.dhikr.selected) {
+      this.applyDhikrSwitch(nextKey);
+      this.setDhikrSyncStatus('Berhasil disimpan & lanjut ke dzikir berikutnya.', 'synced');
+    }
+    return true;
+  },
+
+  async syncDhikrLogsFromSheets(options = {}) {
     if (!getApiUrl()) {
       this.setDhikrSyncStatus(
         'Progres dzikir tersimpan di perangkat. Atur URL spreadsheet untuk menyinkronkannya.',
@@ -596,6 +738,14 @@ load() {
       this.setDhikrSyncStatus(
         'Backend belum mendukung riwayat dzikir. Perbarui Code.gs dan deploy ulang Web App.',
         'error'
+      );
+      return false;
+    }
+
+    if (options.manual !== true && (this.dhikrIsSaving || this.hasDirtyDhikr())) {
+      this.setDhikrSyncStatus(
+        'Auto-pull dilewati karena ada hitungan dzikir lokal yang belum disimpan.',
+        'local'
       );
       return false;
     }
@@ -772,10 +922,30 @@ load() {
     const select = document.getElementById('dhikrSelect');
     select.value = this.state.dhikr.selected;
     select.addEventListener('change', () => {
-      this.state.dhikr.selected = select.value;
-      this.state.dhikr.target = this.getDhikrEntry().target || this.state.dhikr.target;
-      this.renderDhikr();
-      this.save();
+      this.pindahDzikir(select.value);
+    });
+    const dirtyModal = document.getElementById('dhikrDirtyModal');
+    document.getElementById('btnDhikrModalSave')?.addEventListener('click', async () => {
+      const targetKey = this.pendingDhikrSwitchKey;
+      const saved = await this.saveCurrentDhikr();
+      if (saved) {
+        this.pendingDhikrSwitchKey = null;
+        if (dirtyModal && dirtyModal.open) dirtyModal.close();
+        if (targetKey) this.applyDhikrSwitch(targetKey);
+      }
+    });
+    document.getElementById('btnDhikrModalDiscard')?.addEventListener('click', () => {
+      const targetKey = this.pendingDhikrSwitchKey;
+      this.pendingDhikrSwitchKey = null;
+      if (dirtyModal && dirtyModal.open) dirtyModal.close();
+      if (targetKey) this.applyDhikrSwitch(targetKey);
+    });
+    document.getElementById('btnDhikrModalCancel')?.addEventListener('click', () => {
+      this.pendingDhikrSwitchKey = null;
+      if (dirtyModal && dirtyModal.open) dirtyModal.close();
+    });
+    dirtyModal?.addEventListener('cancel', () => {
+      this.pendingDhikrSwitchKey = null;
     });
     const targetSelect = document.getElementById('dhikrTargetSelect');
     const customTarget = document.getElementById('dhikrCustomTarget');
@@ -803,6 +973,7 @@ load() {
       this.save();
     });
     document.getElementById('btnDhikrAdd').addEventListener('click', () => {
+      if (this.dhikrIsSaving) return;
       const entry = this.getDhikrEntryForSave();
       entry.count = Math.min(1000000000, Math.max(0, Number(entry.count) || 0) + 1);
       entry.name = this.getDhikrInfo().name;
@@ -819,6 +990,7 @@ load() {
       }
     });
     document.getElementById('btnDhikrReset').addEventListener('click', () => {
+      if (this.dhikrIsSaving) return;
       if (!window.confirm('Ulangi hitungan dzikir hari ini?')) return;
       const entry = this.getDhikrEntryForSave();
       entry.count = 0;
@@ -875,6 +1047,12 @@ load() {
     const customTarget = document.getElementById('dhikrCustomTarget');
     customTarget.classList.toggle('hidden', preset);
     if (!preset) customTarget.value = String(target);
+    if (!this.dhikrIsSaving && entry.dirty === true) {
+      this.setDhikrSyncStatus(
+        'Ada hitungan lokal belum dikirim. Tekan "Simpan & Selanjutnya" untuk menyimpan.',
+        'local'
+      );
+    }
     this.renderDhikrHistory();
   },
 
@@ -958,7 +1136,23 @@ load() {
             : 'waktu tidak tersedia';
           if (updatedTimestamp) savedTime.dateTime = new Date(updatedTimestamp).toISOString();
 
-          tile.append(top, savedTime);
+          const adminActions = document.createElement('div');
+          adminActions.className = 'admin-inline-actions admin-only-block';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'edit-btn sm';
+          editBtn.dataset.action = 'edit';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', () => this.editDhikrHistoryEntry(date, key, entry));
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'danger-btn sm';
+          delBtn.dataset.action = 'delete';
+          delBtn.textContent = 'Hapus';
+          delBtn.addEventListener('click', () => this.deleteDhikrHistoryEntry(date, key, entry));
+          adminActions.append(editBtn, delBtn);
+
+          tile.append(top, savedTime, adminActions);
           grid.appendChild(tile);
         });
 
@@ -973,6 +1167,66 @@ load() {
       container.innerHTML = '<p class="empty-state">Riwayat dzikir akan muncul setelah hitungan disimpan.</p>';
     }
     document.getElementById('btnDhikrHistoryMore').classList.toggle('hidden', allDays.length <= this.dhikrHistoryLimit);
+  },
+
+  editDhikrHistoryEntry(date, key, entry) {
+    if (typeof window.openAdminEditModal !== 'function') return;
+    window.openAdminEditModal({
+      title: 'Edit Riwayat Dzikir',
+      fields: [
+        { name: 'name', label: 'Nama Dzikir', type: 'text', value: entry.name || '', required: true, maxLength: 120 },
+        { name: 'count', label: 'Jumlah Hitungan', type: 'number', value: Number(entry.count) || 0, min: 0, max: 1000000000, required: true },
+        { name: 'target', label: 'Target', type: 'number', value: Number(entry.target) || 33, min: 1, max: 100000, required: true },
+        { name: 'sessionNumber', label: 'Nomor Sesi', type: 'number', value: Number(entry.sessionNumber) || 1, min: 1, max: 100, required: true }
+      ],
+      onSave: async values => {
+        const updatedAt = new Date().toISOString();
+        const payload = {
+          nama_dzikir: values.name,
+          jumlah: Math.max(0, Math.floor(Number(values.count) || 0)),
+          target: Math.max(1, Math.floor(Number(values.target) || 33)),
+          sesi: Math.max(1, Math.floor(Number(values.sessionNumber) || 1)),
+          updated_at: updatedAt
+        };
+        if (entry.recordId && entry.sheetSynced) {
+          const res = await SheetsAPI.mutate('DzikirLog', 'update', payload, entry.recordId);
+          if (!res || !res.ok) return false;
+        }
+        entry.name = payload.nama_dzikir;
+        entry.count = payload.jumlah;
+        entry.target = payload.target;
+        entry.sessionNumber = payload.sesi;
+        entry.updatedAt = updatedAt;
+        entry.dirty = false;
+        const row = (SheetsAPI.state.DzikirLog || []).find(item => String(item.id) === String(entry.recordId));
+        if (row) Object.assign(row, payload);
+        SheetsAPI.saveCache();
+        this.save();
+        this.renderDhikr();
+        showToast('Riwayat dzikir diperbarui.');
+        return true;
+      }
+    });
+  },
+
+  async deleteDhikrHistoryEntry(date, key, entry) {
+    if (!window.confirm(`Hapus riwayat ${entry.name || 'dzikir'} (${Number(entry.count) || 0}x)?`)) return;
+    if (entry.recordId && entry.sheetSynced) {
+      const res = await SheetsAPI.mutate('DzikirLog', 'delete', {}, entry.recordId);
+      if (!res || !res.ok) return;
+    }
+    if (this.state.dhikr.days[date]) {
+      delete this.state.dhikr.days[date][key];
+      if (!Object.keys(this.state.dhikr.days[date]).length) delete this.state.dhikr.days[date];
+    }
+    if (entry.recordId) {
+      SheetsAPI.state.DzikirLog = (SheetsAPI.state.DzikirLog || [])
+        .filter(item => String(item.id) !== String(entry.recordId));
+      SheetsAPI.saveCache();
+    }
+    this.save();
+    this.renderDhikr();
+    showToast('Riwayat dzikir dihapus.');
   },
 
   getDhikrInfoById(id) {
@@ -1925,13 +2179,22 @@ load() {
               }
             }
           }
+          const actionWrap = document.createElement('div');
+          actionWrap.className = 'admin-inline-actions admin-only-block';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'edit-btn sm';
+          editBtn.dataset.action = 'edit';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', () => this.editIbadahSession(group.kind, date, session));
           const remove = document.createElement('button');
           remove.type = 'button';
           remove.className = 'ibadah-session-remove';
           remove.textContent = 'Hapus';
           remove.setAttribute('aria-label', `Hapus sesi ${group.title} ${index + 1} tanggal ${formatDateLongID(date)}`);
           remove.addEventListener('click', () => this.deleteIbadahSession(group.kind, date, session.id));
-          row.append(content, remove);
+          actionWrap.append(editBtn, remove);
+          row.append(content, actionWrap);
           list.appendChild(row);
         });
         section.appendChild(list);
@@ -1940,6 +2203,75 @@ load() {
       container.appendChild(card);
     });
     document.getElementById('btnIbadahHistoryMore').classList.toggle('hidden', dates.length <= this.ibadahHistoryLimit);
+  },
+
+  editIbadahSession(kind, date, session) {
+    if (typeof window.openAdminEditModal !== 'function') return;
+    const isMurojaah = kind === 'murojaah';
+    const fields = isMurojaah
+      ? [
+          { name: 'startSurah', label: 'Surat Awal', type: 'text', value: session.startSurah || '', required: true, maxLength: 100 },
+          { name: 'startAyat', label: 'Ayat Awal', type: 'number', value: Number(session.startAyat) || 1, min: 1, max: 300, required: true },
+          { name: 'endSurah', label: 'Surat Akhir', type: 'text', value: session.endSurah || '', required: true, maxLength: 100 },
+          { name: 'endAyat', label: 'Ayat Akhir', type: 'number', value: Number(session.endAyat) || 1, min: 1, max: 300, required: true },
+          { name: 'note', label: 'Catatan', type: 'textarea', value: session.note || '', rows: 2, maxLength: 500 }
+        ]
+      : [
+          { name: 'surah', label: 'Surat', type: 'text', value: session.surah || '', required: true, maxLength: 100 },
+          { name: 'ayat', label: 'Ayat', type: 'number', value: Number(session.ayat) || 1, min: 1, max: 300, required: true },
+          { name: 'note', label: 'Catatan', type: 'textarea', value: session.note || '', rows: 2, maxLength: 500 }
+        ];
+    window.openAdminEditModal({
+      title: isMurojaah ? "Edit Sesi Muroja'ah" : "Edit Progres Bacaan",
+      fields,
+      onSave: async values => {
+        const updated = {
+          ...session,
+          id: session.id,
+          kind,
+          date,
+          savedAt: session.savedAt || new Date().toISOString(),
+          note: values.note || ''
+        };
+        if (isMurojaah) {
+          updated.startSurah = values.startSurah;
+          updated.startAyat = Number(values.startAyat) || 1;
+          updated.endSurah = values.endSurah;
+          updated.endAyat = Number(values.endAyat) || 1;
+        } else {
+          updated.surah = values.surah;
+          updated.ayat = Number(values.ayat) || 1;
+        }
+        const payload = {
+          id: updated.id,
+          kind,
+          date,
+          surah: updated.surah || '',
+          surahId: updated.surahId || '',
+          ayat: updated.ayat || '',
+          startSurah: updated.startSurah || '',
+          startSurahId: updated.startSurahId || '',
+          startAyat: updated.startAyat || '',
+          endSurah: updated.endSurah || '',
+          endSurahId: updated.endSurahId || '',
+          endAyat: updated.endAyat || '',
+          page: updated.page || '',
+          pageAuto: updated.pageAuto === true,
+          juz: updated.juz || '',
+          note: updated.note || '',
+          savedAt: updated.savedAt
+        };
+        const res = await SheetsAPI.mutate('Progres Ibadah', 'update_ibadah_session', payload, session.id);
+        if (!res || !res.ok) return false;
+        const sessions = this.getIbadahSessions(kind, date);
+        const idx = sessions.findIndex(item => String(item.id) === String(session.id));
+        if (idx >= 0) sessions[idx] = { ...sessions[idx], ...updated };
+        this.save();
+        this.renderIbadahHistory();
+        showToast('Sesi progres ibadah diperbarui.');
+        return true;
+      }
+    });
   },
 
   bindWellness() {
@@ -2049,7 +2381,10 @@ load() {
           day.waterMl = Number(data.waterMl) || 0;
           day.waterTargetMl = Number(data.waterTargetMl) || this.state.wellness.targetMl;
           day.waterSavedAt = String(row.saved_at);
+          day.waterRecordId = String(row.id || '');
           changed = true;
+        } else if (!day.waterRecordId && row.id && remoteTime === localTime) {
+          day.waterRecordId = String(row.id);
         }
       } else if (row.jenis === 'habits') {
         const localTime = Date.parse(String(day.healthySavedAt || ''));
@@ -2059,10 +2394,13 @@ load() {
           day.healthyHabitName = String(data.healthyHabitName || '');
           day.healthyHabitDone = Boolean(data.healthyHabitDone);
           day.healthySavedAt = String(row.saved_at);
+          day.healthyRecordId = String(row.id || '');
           changed = true;
+        } else if (!day.healthyRecordId && row.id && remoteTime === localTime) {
+          day.healthyRecordId = String(row.id);
         }
       } else if (row.jenis === 'exercise' && data.session && typeof data.session === 'object') {
-        const session = data.session;
+        const session = { ...data.session, recordId: String(row.id || data.session.recordId || '') };
         const sessions = Array.isArray(day.exerciseSessions) ? day.exerciseSessions : (day.exerciseSessions = []);
         const existingIndex = sessions.findIndex(item => String(item.id) === String(session.id));
         if (existingIndex < 0) {
@@ -2073,6 +2411,8 @@ load() {
           if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
             sessions[existingIndex] = session;
             changed = true;
+          } else if (!sessions[existingIndex].recordId && session.recordId) {
+            sessions[existingIndex].recordId = session.recordId;
           }
         }
       }
@@ -2437,6 +2777,22 @@ load() {
       progressFill.style.width = `${Math.min(100, Math.round(waterAmount / waterTarget * 100))}%`;
       progressTrack.appendChild(progressFill);
       water.append(waterTitle, waterText, progressTrack);
+      const waterActions = document.createElement('div');
+      waterActions.className = 'admin-inline-actions admin-only-block';
+      const waterEditBtn = document.createElement('button');
+      waterEditBtn.type = 'button';
+      waterEditBtn.className = 'edit-btn sm';
+      waterEditBtn.dataset.action = 'edit';
+      waterEditBtn.textContent = 'Edit';
+      waterEditBtn.addEventListener('click', () => this.editWellnessWater(date, data));
+      const waterDelBtn = document.createElement('button');
+      waterDelBtn.type = 'button';
+      waterDelBtn.className = 'danger-btn sm';
+      waterDelBtn.dataset.action = 'delete';
+      waterDelBtn.textContent = 'Hapus';
+      waterDelBtn.addEventListener('click', () => this.deleteWellnessWater(date, data));
+      waterActions.append(waterEditBtn, waterDelBtn);
+      water.appendChild(waterActions);
       card.appendChild(water);
 
       const sessions = Array.isArray(data.exerciseSessions) && data.exerciseSessions.length
@@ -2455,7 +2811,9 @@ load() {
         list.className = 'wellness-exercise-list';
         sessions.forEach((session, index) => {
           const item = document.createElement('div');
-          item.className = 'wellness-exercise-item history-entry-row';
+          item.className = 'wellness-exercise-item';
+          const topRow = document.createElement('div');
+          topRow.className = 'history-entry-row';
           const content = document.createElement('span');
           content.className = 'history-entry-content';
           const details = [
@@ -2464,7 +2822,23 @@ load() {
           ].filter(Boolean);
           const sessionNumber = Number(session.sessionNumber) || index + 1;
           content.textContent = `Sesi ${sessionNumber} · ${session.type || data.exerciseType || 'Olahraga'}${details.length ? ` · ${details.join(' · ')}` : ''}`;
-          item.append(content, createSavedTimeEl(session.savedAt));
+          topRow.append(content, createSavedTimeEl(session.savedAt));
+          const exActions = document.createElement('div');
+          exActions.className = 'admin-inline-actions admin-only-block';
+          const exEditBtn = document.createElement('button');
+          exEditBtn.type = 'button';
+          exEditBtn.className = 'edit-btn sm';
+          exEditBtn.dataset.action = 'edit';
+          exEditBtn.textContent = 'Edit';
+          exEditBtn.addEventListener('click', () => this.editWellnessExercise(date, session, index));
+          const exDelBtn = document.createElement('button');
+          exDelBtn.type = 'button';
+          exDelBtn.className = 'danger-btn sm';
+          exDelBtn.dataset.action = 'delete';
+          exDelBtn.textContent = 'Hapus';
+          exDelBtn.addEventListener('click', () => this.deleteWellnessExercise(date, session, index));
+          exActions.append(exEditBtn, exDelBtn);
+          item.append(topRow, exActions);
           list.appendChild(item);
         });
         exercise.append(exerciseTitle, list);
@@ -2487,12 +2861,220 @@ load() {
         healthyContent.className = 'history-entry-content';
         healthyContent.textContent = habits.join(' · ');
         healthyText.append(healthyContent, createSavedTimeEl(data.healthySavedAt));
-        healthy.append(healthyTitle, healthyText);
+        const habitActions = document.createElement('div');
+        habitActions.className = 'admin-inline-actions admin-only-block';
+        const hEditBtn = document.createElement('button');
+        hEditBtn.type = 'button';
+        hEditBtn.className = 'edit-btn sm';
+        hEditBtn.dataset.action = 'edit';
+        hEditBtn.textContent = 'Edit';
+        hEditBtn.addEventListener('click', () => this.editWellnessHabits(date, data));
+        const hDelBtn = document.createElement('button');
+        hDelBtn.type = 'button';
+        hDelBtn.className = 'danger-btn sm';
+        hDelBtn.dataset.action = 'delete';
+        hDelBtn.textContent = 'Hapus';
+        hDelBtn.addEventListener('click', () => this.deleteWellnessHabits(date, data));
+        habitActions.append(hEditBtn, hDelBtn);
+        healthy.append(healthyTitle, healthyText, habitActions);
         card.appendChild(healthy);
       }
       container.appendChild(card);
     });
     document.getElementById('btnWellnessHistoryMore').classList.toggle('hidden', allDates.length <= this.wellnessHistoryLimit);
+  },
+
+  findWellnessRowId(date, jenis, sessionId = null) {
+    const rows = Array.isArray(SheetsAPI.state.HidupSehatLog) ? SheetsAPI.state.HidupSehatLog : [];
+    const matches = rows.filter(row =>
+      normalizeDateISO(row && row.tanggal) === date && String(row && row.jenis || '') === jenis
+    );
+    if (jenis === 'exercise' && sessionId) {
+      const exact = matches.find(row => {
+        try {
+          const parsed = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+          return parsed && parsed.session && String(parsed.session.id) === String(sessionId);
+        } catch (_) {
+          return false;
+        }
+      });
+      return exact ? String(exact.id) : '';
+    }
+    if (!matches.length) return '';
+    matches.sort((a, b) => Date.parse(String(b.saved_at || '')) - Date.parse(String(a.saved_at || '')));
+    return String(matches[0].id || '');
+  },
+
+  editWellnessWater(date, data) {
+    if (typeof window.openAdminEditModal !== 'function') return;
+    window.openAdminEditModal({
+      title: 'Edit Progres Air Putih',
+      fields: [
+        { name: 'waterMl', label: 'Air Minum (ml)', type: 'number', value: Number(data.waterMl) || 0, min: 0, max: 20000, step: 50, required: true },
+        { name: 'waterTargetMl', label: 'Target Harian (ml)', type: 'number', value: Number(data.waterTargetMl) || this.state.wellness.targetMl || 2000, min: 250, max: 10000, step: 250, required: true }
+      ],
+      onSave: async values => {
+        const savedAt = new Date().toISOString();
+        const recordId = data.waterRecordId || this.findWellnessRowId(date, 'water');
+        const payloadData = { waterMl: Number(values.waterMl) || 0, waterTargetMl: Number(values.waterTargetMl) || 2000 };
+        if (recordId) {
+          const res = await SheetsAPI.mutate('HidupSehatLog', 'update', {
+            tanggal: date, jenis: 'water', data: JSON.stringify(payloadData), saved_at: savedAt
+          }, recordId);
+          if (!res || !res.ok) return false;
+          const row = (SheetsAPI.state.HidupSehatLog || []).find(item => String(item.id) === recordId);
+          if (row) { row.data = JSON.stringify(payloadData); row.saved_at = savedAt; }
+          SheetsAPI.saveCache();
+        }
+        data.waterMl = payloadData.waterMl;
+        data.waterTargetMl = payloadData.waterTargetMl;
+        data.waterSavedAt = savedAt;
+        this.save();
+        this.renderWellness();
+        showToast('Progres air putih diperbarui.');
+        return true;
+      }
+    });
+  },
+
+  async deleteWellnessWater(date, data) {
+    if (!window.confirm(`Hapus catatan air putih tanggal ${formatDateLongID(date)}?`)) return;
+    const recordId = data.waterRecordId || this.findWellnessRowId(date, 'water');
+    if (recordId) {
+      const res = await SheetsAPI.mutate('HidupSehatLog', 'delete', {}, recordId);
+      if (!res || !res.ok) return;
+      SheetsAPI.state.HidupSehatLog = (SheetsAPI.state.HidupSehatLog || []).filter(item => String(item.id) !== recordId);
+      SheetsAPI.saveCache();
+    }
+    data.waterMl = 0;
+    data.waterSavedAt = '';
+    data.waterRecordId = '';
+    this.save();
+    this.renderWellness();
+    showToast('Catatan air putih dihapus.');
+  },
+
+  editWellnessExercise(date, session, index) {
+    if (typeof window.openAdminEditModal !== 'function') return;
+    window.openAdminEditModal({
+      title: 'Edit Sesi Olahraga',
+      fields: [
+        { name: 'type', label: 'Jenis Olahraga', type: 'text', value: session.type || '', required: true, maxLength: 80 },
+        { name: 'sets', label: 'Set', type: 'number', value: Number(session.sets) || 0, min: 0, max: 1000, required: true },
+        { name: 'reps', label: 'Repetisi', type: 'number', value: Number(session.reps) || 0, min: 0, max: 10000, required: true },
+        { name: 'sessionNumber', label: 'Nomor Sesi', type: 'number', value: Number(session.sessionNumber) || index + 1, min: 1, max: 100, required: true }
+      ],
+      onSave: async values => {
+        const savedAt = new Date().toISOString();
+        const updatedSession = {
+          ...session,
+          type: values.type,
+          sets: Math.max(0, Math.floor(Number(values.sets) || 0)),
+          reps: Math.max(0, Math.floor(Number(values.reps) || 0)),
+          sessionNumber: Math.max(1, Math.floor(Number(values.sessionNumber) || 1)),
+          savedAt
+        };
+        const recordId = session.recordId || this.findWellnessRowId(date, 'exercise', session.id);
+        if (recordId) {
+          const res = await SheetsAPI.mutate('HidupSehatLog', 'update', {
+            tanggal: date, jenis: 'exercise', data: JSON.stringify({ session: updatedSession }), saved_at: savedAt
+          }, recordId);
+          if (!res || !res.ok) return false;
+          const row = (SheetsAPI.state.HidupSehatLog || []).find(item => String(item.id) === recordId);
+          if (row) { row.data = JSON.stringify({ session: updatedSession }); row.saved_at = savedAt; }
+          SheetsAPI.saveCache();
+        }
+        const day = this.getWellnessDay(date);
+        if (Array.isArray(day.exerciseSessions) && day.exerciseSessions[index]) {
+          day.exerciseSessions[index] = updatedSession;
+        }
+        this.save();
+        this.renderWellness();
+        showToast('Sesi olahraga diperbarui.');
+        return true;
+      }
+    });
+  },
+
+  async deleteWellnessExercise(date, session, index) {
+    if (!window.confirm(`Hapus sesi olahraga ${session.type || ''} tanggal ${formatDateLongID(date)}?`)) return;
+    const recordId = session.recordId || this.findWellnessRowId(date, 'exercise', session.id);
+    if (recordId) {
+      const res = await SheetsAPI.mutate('HidupSehatLog', 'delete', {}, recordId);
+      if (!res || !res.ok) return;
+      SheetsAPI.state.HidupSehatLog = (SheetsAPI.state.HidupSehatLog || []).filter(item => String(item.id) !== recordId);
+      SheetsAPI.saveCache();
+    }
+    const day = this.getWellnessDay(date);
+    if (Array.isArray(day.exerciseSessions)) {
+      day.exerciseSessions = day.exerciseSessions.filter((item, idx) =>
+        session.id ? String(item.id) !== String(session.id) : idx !== index
+      );
+    }
+    this.save();
+    this.renderWellness();
+    showToast('Sesi olahraga dihapus.');
+  },
+
+  editWellnessHabits(date, data) {
+    if (typeof window.openAdminEditModal !== 'function') return;
+    window.openAdminEditModal({
+      title: 'Edit Kebiasaan Sehat',
+      fields: [
+        { name: 'sleepHours', label: 'Tidur (jam)', type: 'number', value: data.sleepHours !== undefined ? data.sleepHours : '', min: 0, max: 24, step: 0.25 },
+        { name: 'stretchDone', label: 'Peregangan dilakukan', type: 'checkbox', value: Boolean(data.stretchDone) },
+        { name: 'healthyHabitName', label: 'Kebiasaan sehat lain', type: 'text', value: data.healthyHabitName || '', maxLength: 80 },
+        { name: 'healthyHabitDone', label: 'Kebiasaan sehat lain dilakukan', type: 'checkbox', value: Boolean(data.healthyHabitDone) }
+      ],
+      onSave: async values => {
+        const savedAt = new Date().toISOString();
+        const payloadData = {
+          sleepHours: values.sleepHours === '' ? '' : Number(values.sleepHours),
+          stretchDone: Boolean(values.stretchDone),
+          healthyHabitName: values.healthyHabitName || '',
+          healthyHabitDone: Boolean(values.healthyHabitDone)
+        };
+        const recordId = data.healthyRecordId || this.findWellnessRowId(date, 'habits');
+        if (recordId) {
+          const res = await SheetsAPI.mutate('HidupSehatLog', 'update', {
+            tanggal: date, jenis: 'habits', data: JSON.stringify(payloadData), saved_at: savedAt
+          }, recordId);
+          if (!res || !res.ok) return false;
+          const row = (SheetsAPI.state.HidupSehatLog || []).find(item => String(item.id) === recordId);
+          if (row) { row.data = JSON.stringify(payloadData); row.saved_at = savedAt; }
+          SheetsAPI.saveCache();
+        }
+        data.sleepHours = payloadData.sleepHours;
+        data.stretchDone = payloadData.stretchDone;
+        data.healthyHabitName = payloadData.healthyHabitName;
+        data.healthyHabitDone = payloadData.healthyHabitDone;
+        data.healthySavedAt = savedAt;
+        this.save();
+        this.renderWellness();
+        showToast('Kebiasaan sehat diperbarui.');
+        return true;
+      }
+    });
+  },
+
+  async deleteWellnessHabits(date, data) {
+    if (!window.confirm(`Hapus catatan kebiasaan sehat tanggal ${formatDateLongID(date)}?`)) return;
+    const recordId = data.healthyRecordId || this.findWellnessRowId(date, 'habits');
+    if (recordId) {
+      const res = await SheetsAPI.mutate('HidupSehatLog', 'delete', {}, recordId);
+      if (!res || !res.ok) return;
+      SheetsAPI.state.HidupSehatLog = (SheetsAPI.state.HidupSehatLog || []).filter(item => String(item.id) !== recordId);
+      SheetsAPI.saveCache();
+    }
+    data.sleepHours = '';
+    data.stretchDone = false;
+    data.healthyHabitName = '';
+    data.healthyHabitDone = false;
+    data.healthySavedAt = '';
+    data.healthyRecordId = '';
+    this.save();
+    this.renderWellness();
+    showToast('Catatan kebiasaan sehat dihapus.');
   },
 
   renderWellnessWeeklyChart() {

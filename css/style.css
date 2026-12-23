@@ -854,15 +854,15 @@ textarea::placeholder {
 }
 .dhikr-count.compact { font-size: clamp(2rem, 10vw, 2.7rem); letter-spacing: 0.04em; }
 .tasbih-device {
-  width: min(290px, 100%);
+  width: min(320px, 100%);
   align-self: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 13px;
-  padding: 20px 21px 22px;
+  gap: 16px;
+  padding: 22px 22px 26px;
   border: 1px solid #39433f;
-  border-radius: 38px 38px 48px 48px;
+  border-radius: 40px 40px 52px 52px;
   background: linear-gradient(145deg, #303735 0%, #171c1a 48%, #242a27 100%);
   box-shadow: inset 2px 2px 5px rgba(255,255,255,0.12), inset -4px -6px 10px rgba(0,0,0,0.5), 0 12px 20px rgba(0,0,0,0.24);
   color: #eef4ed;
@@ -947,25 +947,31 @@ textarea::placeholder {
 }
 .tasbih-controls input[type="number"] { flex-basis: 100%; }
 .tasbih-button {
-  width: 82px;
-  height: 82px;
-  border: 5px solid #111614;
+  width: 128px;
+  height: 128px;
+  margin-top: 4px;
+  border: 6px solid #111614;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, #707a74 0%, #353d39 48%, #1a201d 100%);
-  color: #eff5ef;
-  box-shadow: 0 7px 0 #090c0a, inset 0 2px 4px rgba(255,255,255,0.25), 0 10px 16px rgba(0,0,0,0.35);
-  font: 700 1rem 'Plus Jakarta Sans', sans-serif;
+  background: radial-gradient(circle at 35% 28%, #77837c 0%, #37403c 48%, #1a201d 100%);
+  color: #f3f8f3;
+  box-shadow: 0 9px 0 #090c0a, inset 0 3px 5px rgba(255,255,255,0.26), 0 14px 24px rgba(0,0,0,0.4);
+  font: 800 1.45rem 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: 0.02em;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
-  transition: transform 90ms ease, box-shadow 90ms ease, filter 90ms ease;
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 90ms ease, opacity 120ms ease;
 }
-.tasbih-button:active {
-  transform: translateY(5px) scale(0.97);
-  box-shadow: 0 2px 0 #090c0a, inset 0 3px 7px rgba(0,0,0,0.35);
-  filter: brightness(1.12);
+.tasbih-button:active:not(:disabled) {
+  transform: translateY(6px) scale(0.965);
+  box-shadow: 0 3px 0 #090c0a, inset 0 4px 8px rgba(0,0,0,0.38);
+  filter: brightness(1.14);
+}
+.tasbih-button:disabled {
+  opacity: 0.58;
+  cursor: wait;
 }
 
 .cycle-card .form-row,
@@ -1597,7 +1603,7 @@ select {
 }
 
 .tasbih-button {
-  font-size: clamp(0.95rem, calc(0.9rem + 0.24vw), 1.1rem);
+  font-size: clamp(1.25rem, calc(1.1rem + 0.5vw), 1.55rem);
 }
 
 .btn-primary.sm,
@@ -2033,4 +2039,394 @@ html[data-theme="dark"] .toast {
 .doa-meaning {
   color: var(--text);
   line-height: 1.5;
+}
+
+/* Modal stacked buttons (e.g. Dzikir unsaved guard modal) */
+.modal-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.modal-actions-stack .btn-primary,
+.modal-actions-stack .btn-secondary {
+  width: 100%;
+}
+
+/* Admin inline Edit & Hapus controls */
+.admin-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.edit-btn.sm,
+.danger-btn.sm {
+  padding: 4px 8px;
+  min-height: 28px;
+  font-size: 0.72rem;
+  border-radius: 7px;
+  line-height: 1.2;
+}
+
+.history-entry-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.dhikr-grid-tile .admin-inline-actions {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+  width: 100%;
+  justify-content: flex-end;
+}
+
+html[data-theme="dark"] .edit-btn {
+  background: rgba(103, 198, 169, 0.16);
+  color: #8ee0c6;
+}
+
+html[data-theme="dark"] .danger-btn {
+  background: rgba(255, 119, 119, 0.16);
+  color: #ff9a9a;
+}
+
+/* Beranda: Grid Habit Bulanan Horizontal & Animasi Streak Api */
+.home-habit-card {
+  gap: 12px;
+}
+
+.home-habit-header {
+  align-items: flex-start;
+}
+
+.home-habit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.home-habit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  min-width: 0;
+}
+
+/* Baris 1: Nama habit dan panduan */
+.home-habit-info-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-habit-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.home-habit-guide {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+/* Baris 2: Garis horizontal scrollable + kolom ringkasan sticky kanan */
+.home-habit-track-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+}
+
+.home-habit-scroller {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+  min-width: 0;
+}
+
+.home-habit-days-strip {
+  display: inline-flex;
+  align-items: flex-end;
+  min-width: max-content;
+  gap: 0;
+  padding: 2px 2px 0;
+}
+
+.habit-day-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 34px;
+  flex: 0 0 34px;
+  gap: 4px;
+  position: relative;
+}
+
+.habit-day-marker {
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.habit-mini-flame {
+  display: inline-block;
+  font-size: 0.85rem;
+  line-height: 1;
+  filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.55));
+  animation: flameBob 1.35s ease-in-out infinite;
+}
+
+.habit-day-node:nth-child(even) .habit-mini-flame {
+  animation-delay: 0.35s;
+}
+
+.habit-burnt-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: #3f3a37;
+  color: #f3d2c1;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.habit-day-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.habit-streak-line {
+  width: 100%;
+  height: 8px;
+  position: relative;
+  border-radius: 0;
+  background: var(--border);
+}
+
+.habit-day-node:first-child .habit-streak-line {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+}
+
+.habit-day-node:last-child .habit-streak-line {
+  border-top-right-radius: 999px;
+  border-bottom-right-radius: 999px;
+}
+
+.habit-streak-line.is-burning {
+  background: linear-gradient(
+    90deg,
+    #f97316 0%,
+    #facc15 38%,
+    #ef4444 72%,
+    #f97316 100%
+  );
+  background-size: 200% 100%;
+  box-shadow: 0 0 calc(6px + 8px * var(--streak-intensity, 0.5)) rgba(249, 115, 22, calc(0.32 + 0.42 * var(--streak-intensity, 0.5)));
+  animation: flameShift 1.6s linear infinite;
+}
+
+.habit-streak-line.is-burnt {
+  background: repeating-linear-gradient(
+    -45deg,
+    #524d4a,
+    #524d4a 4px,
+    #35312f 4px,
+    #35312f 8px
+  );
+  opacity: 0.72;
+}
+
+.habit-streak-line.is-upcoming {
+  background: var(--surface-alt);
+  opacity: 0.55;
+}
+
+.habit-day-num {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.habit-day-node.is-done .habit-day-num {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+.habit-day-node.is-today .habit-day-num {
+  color: var(--primary);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Kolom ringkasan kanan (sticky) */
+.home-habit-summary-col {
+  position: sticky;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+  min-width: 118px;
+  max-width: 148px;
+  text-align: right;
+  background: var(--bg);
+}
+
+.home-habit-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.15;
+}
+
+.home-habit-total strong {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-habit-total span {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
+
+.home-habit-status-note {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.home-habit-status-note.is-active {
+  color: #c2410c;
+}
+
+.home-habit-status-note.is-burnt {
+  color: var(--text-muted);
+}
+
+.home-habit-best-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.home-habit-best-badge.has-streak {
+  background: linear-gradient(135deg, #fff3e0, #ffe0b2);
+  color: #b45309;
+  border: 1px solid #f59e0b;
+  animation: streakBadgeGlow 2.2s ease-in-out infinite;
+}
+
+.home-habit-best-badge.is-burnt {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+/* Dark mode adjustments for habit streak grid */
+html[data-theme="dark"] .home-habit-item,
+html[data-theme="dark"] .home-habit-summary-col {
+  background: var(--surface-alt);
+}
+
+html[data-theme="dark"] .habit-day-node.is-done .habit-day-num,
+html[data-theme="dark"] .home-habit-status-note.is-active {
+  color: #fdba74;
+}
+
+html[data-theme="dark"] .habit-burnt-tag {
+  background: #23201e;
+  color: #e7cbbd;
+  border: 1px solid #4c433e;
+}
+
+html[data-theme="dark"] .home-habit-best-badge.has-streak {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.25), rgba(234, 179, 8, 0.22));
+  color: #fde68a;
+  border-color: rgba(251, 146, 60, 0.72);
+}
+
+@keyframes flameShift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes flameBob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.1); }
+}
+
+@keyframes streakBadgeGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.28);
+    transform: translateY(0);
+  }
+  50% {
+    box-shadow: 0 0 12px 1px rgba(249, 115, 22, 0.42);
+    transform: translateY(-1px);
+  }
+}
+
+@media (max-width: 400px) {
+  .habit-day-node {
+    width: 30px;
+    flex-basis: 30px;
+  }
+  .home-habit-summary-col {
+    min-width: 102px;
+    max-width: 118px;
+    padding-left: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .habit-mini-flame,
+  .habit-streak-line.is-burning,
+  .home-habit-best-badge.has-streak {
+    animation: none;
+  }
 }

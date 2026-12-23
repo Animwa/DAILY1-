@@ -116,43 +116,60 @@ function getApiUrl() {
   return '';
 }
 
+const ADMIN_SESSION_TTL_MS = 15 * 60 * 1000;
+
 function setSessionPinForToday(pin) {
   const clean = String(pin || '').trim();
   if (!clean) {
-    sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+    clearSessionPin();
     return;
   }
-  sessionStorage.setItem(
-    APP_CONFIG.STORAGE_KEYS.SESSION_PIN,
-    JSON.stringify({ pin: clean, date: getTodayISO() })
-  );
+  const session = {
+    pin: clean,
+    expiresAt: Date.now() + ADMIN_SESSION_TTL_MS
+  };
+  try {
+    localStorage.setItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN, JSON.stringify(session));
+    sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+  } catch (_) {}
 }
 
 function clearSessionPin() {
-  sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+  try {
+    localStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+    sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+  } catch (_) {}
 }
 
 function getSessionPin() {
-  const raw = sessionStorage.getItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
-  if (!raw) return '';
-  const today = getTodayISO();
-
   try {
+    let raw = localStorage.getItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+    if (!raw) {
+      raw = sessionStorage.getItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+      if (raw) {
+        sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+      }
+    }
+    if (!raw) return '';
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      if (parsed.date === today && parsed.pin) {
+    if (parsed && typeof parsed === 'object' && parsed.pin) {
+      const expiresAt = Number(parsed.expiresAt);
+      if (Number.isFinite(expiresAt) && Date.now() < expiresAt) {
         return String(parsed.pin).trim();
       }
-      sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
-      return '';
+      // Migrasi kompatibilitas: jika masih format lama { pin, date } untuk hari ini
+      if (!Number.isFinite(expiresAt) && parsed.date === getTodayISO()) {
+        const clean = String(parsed.pin).trim();
+        setSessionPinForToday(clean);
+        return clean;
+      }
     }
+    clearSessionPin();
+    return '';
   } catch (_) {
-    // Kompatibilitas lama jika tersimpan string mentah: validkan hanya untuk hari ini
-    sessionStorage.removeItem(APP_CONFIG.STORAGE_KEYS.SESSION_PIN);
+    clearSessionPin();
     return '';
   }
-
-  return '';
 }
 
 function getBudgetLimit() {

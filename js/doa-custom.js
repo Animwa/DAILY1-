@@ -210,11 +210,40 @@ const DoaCustomModule = {
         metaRow.appendChild(badge);
       }
 
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'edit-btn sm';
+      editBtn.dataset.action = 'edit';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('click', () => {
+        if (typeof window.openAdminEditModal !== 'function') return;
+        window.openAdminEditModal({
+          title: 'Edit Doa',
+          fields: [
+            { name: 'judul', label: 'Judul Doa', type: 'text', value: doa.judul || '', required: true, maxLength: 160 },
+            { name: 'kategori', label: 'Kategori', type: 'text', value: doa.kategori || 'Harian', required: true, maxLength: 80 },
+            { name: 'arab', label: 'Teks Arab', type: 'textarea', value: doa.arab || '', rows: 3, dir: 'rtl', required: true },
+            { name: 'latin', label: 'Transliterasi Latin', type: 'text', value: doa.latin || '' },
+            { name: 'arti', label: 'Arti / Terjemahan', type: 'textarea', value: doa.arti || '', rows: 3, required: true }
+          ],
+          onSave: async values => {
+            const res = await SheetsAPI.mutate('Doa', 'update', values, doa.id);
+            if (!res || !res.ok) return false;
+            await SheetsAPI.syncAll();
+            this.render();
+            showToast('Doa berhasil diperbarui.');
+            return true;
+          }
+        });
+      });
+      metaRow.appendChild(editBtn);
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'danger-btn';
       delBtn.textContent = 'Hapus';
       delBtn.addEventListener('click', async () => {
+        if (!window.confirm(`Hapus doa "${judul}"?`)) return;
         const res = await SheetsAPI.mutate('Doa', 'delete', {}, doa.id);
         if (res.ok) {
           await SheetsAPI.syncAll();
