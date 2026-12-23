@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'mydaily-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v24`;
+const CACHE_NAME = `${CACHE_PREFIX}v26`;
 const APP_ASSETS = [
   './',
   './index.html',

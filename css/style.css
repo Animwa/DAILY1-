@@ -1,18 +1,18 @@
 :root {
-  --bg: #f5f6f4;
-  --surface: #ffffff;
-  --surface-alt: #eef1ee;
+  --bg: #dce2dc;
+  --surface: #e8ece7;
+  --surface-alt: #d4dbd4;
   --primary: #0f5c4c;
   --primary-dark: #093d32;
-  --accent: #d97706;
-  --warning: #b45309;
-  --text: #18201d;
-  --text-muted: #5c6964;
-  --text-arabic: #111816;
-  --placeholder-text: #65716c;
-  --border: #dfe4e1;
-  --green: #15803d;
-  --red: #b91c1c;
+  --accent: #c96f0a;
+  --warning: #a14b09;
+  --text: #1b2420;
+  --text-muted: #4c5a54;
+  --text-arabic: #141d19;
+  --placeholder-text: #56635d;
+  --border: #bfc8bf;
+  --green: #147337;
+  --red: #a61c1c;
   --radius: 14px;
   --nav-h: 66px;
   --app-max-width: 1200px;
@@ -32,7 +32,7 @@
 
 body {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  background: #e7eae7;
+  background: #ced4ce;
   color: var(--text);
   line-height: 1.45;
   display: flex;
@@ -60,7 +60,7 @@ html {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(245, 246, 244, 0.92);
+  background: rgba(220, 226, 220, 0.94);
   backdrop-filter: blur(8px);
   padding: 14px 16px 10px;
   display: flex;
@@ -168,21 +168,21 @@ html {
 }
 
 .accent-card {
-  background: #eaf4f1;
-  border-color: #c5e0d8;
+  background: #d4e3dd;
+  border-color: #aac3ba;
 }
 
 .dark-card {
-  --text-arabic: #ffffff;
-  --placeholder-text: rgba(255, 255, 255, 0.78);
+  --text-arabic: #eef2ee;
+  --placeholder-text: rgba(238, 242, 238, 0.78);
   background: var(--primary);
-  color: #ffffff;
+  color: #eef2ee;
   border-color: var(--primary-dark);
 }
 
 .dark-card .card-label,
 .dark-card .card-sub {
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(238, 242, 238, 0.82);
 }
 
 .card-header {
@@ -455,7 +455,7 @@ textarea::placeholder {
 
 .btn-primary {
   background: var(--primary);
-  color: #fff;
+  color: #eef2ee;
 }
 
 .btn-secondary {
@@ -481,7 +481,7 @@ textarea::placeholder {
 }
 
 .danger-btn {
-  background: #fee2e2;
+  background: #ebd3d3;
   color: var(--red);
   border: none;
   border-radius: 8px;
@@ -492,7 +492,7 @@ textarea::placeholder {
 }
 
 .edit-btn {
-  background: #e6f2ef;
+  background: #cfe0db;
   color: var(--primary);
   border: none;
   border-radius: 8px;
@@ -534,8 +534,8 @@ textarea::placeholder {
   border-radius: 50%;
   position: relative;
   margin: 10px 0;
-  background: radial-gradient(circle, #fff 0 46%, #f0f7f5 47% 72%, #dfece7 73% 100%);
-  border: 1px solid #c8d8d1;
+  background: radial-gradient(circle, #e5eae4 0 46%, #d4dfd9 47% 72%, #c3d1cb 73% 100%);
+  border: 1px solid #aebeb7;
   box-shadow: inset 0 2px 10px rgba(15, 92, 76, 0.12), 0 5px 16px rgba(15, 92, 76, 0.1);
   overflow: hidden;
 }
@@ -627,7 +627,7 @@ textarea::placeholder {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #fff;
+  background: #e8ece7;
   border: 3px solid var(--primary);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
@@ -677,7 +677,7 @@ textarea::placeholder {
 
 .compass-readings .card-label { font-size: 0.58rem; }
 .compass-readings .metric-sm { font-size: 0.78rem; }
-#qiblaAlignment.aligned { background: #dcfce7; color: #166534; }
+#qiblaAlignment.aligned { background: #cbe3d1; color: #14532d; }
 .qibla-card { align-items: center; }
 
 .compass-n {
@@ -736,13 +736,13 @@ textarea::placeholder {
 }
 
 .cal-cell.cycle-period {
-  background: #fce7f3;
-  color: #9d174d;
+  background: #ebd4e0;
+  color: #831843;
 }
 
 .cal-cell.cycle-estimate {
-  background: #fff7ed;
-  color: #9a3412;
+  background: #ede0d1;
+  color: #7c2d12;
 }
 
 .cal-cell.cycle-period::before,
@@ -2355,9 +2355,9 @@ html[data-theme="dark"] .danger-btn {
 }
 
 .home-habit-best-badge.has-streak {
-  background: linear-gradient(135deg, #fff3e0, #ffe0b2);
-  color: #b45309;
-  border: 1px solid #f59e0b;
+  background: linear-gradient(135deg, #ead7bd, #e2c79d);
+  color: #7c3f06;
+  border: 1px solid #c98620;
   animation: streakBadgeGlow 2.2s ease-in-out infinite;
 }
 

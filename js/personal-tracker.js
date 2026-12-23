@@ -484,10 +484,13 @@ load() {
     const info = this.getDhikrInfo();
     const matches = Object.keys(days[date])
       .filter(key => String(days[date][key] && (days[date][key].dhikrId || key)) === id)
-      .sort((left, right) =>
-        this.getDhikrUpdatedTimestamp(days[date][right]) - this.getDhikrUpdatedTimestamp(days[date][left]) ||
-        left.localeCompare(right)
-      );
+      .sort((left, right) => {
+        const dirtyDiff = Number(Boolean(days[date][right] && days[date][right].dirty)) -
+          Number(Boolean(days[date][left] && days[date][left].dirty));
+        if (dirtyDiff !== 0) return dirtyDiff;
+        return this.getDhikrUpdatedTimestamp(days[date][right]) - this.getDhikrUpdatedTimestamp(days[date][left]) ||
+          left.localeCompare(right);
+      });
     const activeKey = matches[0] || id;
     if (!days[date][activeKey]) {
       days[date][id] = {
@@ -651,7 +654,9 @@ load() {
   getNextDhikrKey() {
     const select = document.getElementById('dhikrSelect');
     if (!select) return this.state.dhikr.selected;
-    const options = Array.from(select.options).filter(option => !option.hidden && !option.disabled);
+    const allOptions = Array.from(select.options).filter(option => !option.disabled);
+    const visibleOptions = allOptions.filter(option => !option.hidden);
+    const options = visibleOptions.length > 1 ? visibleOptions : allOptions;
     if (options.length <= 1) return this.state.dhikr.selected;
     const currentIndex = options.findIndex(option => option.value === this.state.dhikr.selected);
     const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % options.length : 0;
@@ -660,6 +665,22 @@ load() {
 
   async saveCurrentDhikr() {
     if (this.dhikrIsSaving) return false;
+    const today = getTodayISO();
+    const dhikrId = this.state.dhikr.selected;
+    const entry = this.getDhikrEntry(today);
+    const count = Math.max(0, Number(entry.count) || 0);
+
+    // Jika tidak ada perubahan baru (sudah tersinkron atau masih 0 dan bersih), tidak perlu fetch ulang
+    if (!entry.dirty && (entry.sheetSynced || count === 0)) {
+      this.setDhikrSyncStatus(
+        entry.sheetSynced
+          ? `${entry.name || 'Dzikir'} sudah tersimpan di spreadsheet.`
+          : 'Belum ada hitungan baru untuk disimpan.',
+        entry.sheetSynced ? 'synced' : 'local'
+      );
+      return true;
+    }
+
     if (!getApiUrl()) {
       if (typeof window.promptApiUrlForSync === 'function') {
         const url = await window.promptApiUrlForSync();
@@ -678,9 +699,6 @@ load() {
       return false;
     }
 
-    const today = getTodayISO();
-    const dhikrId = this.state.dhikr.selected;
-    const entry = this.getDhikrEntry(today);
     this.dhikrIsSaving = true;
     this.setDhikrSaveButtonsLocked(true);
     this.setDhikrSyncStatus(`Menyimpan ${entry.name || 'dzikir'} ke spreadsheet…`, 'loading');
@@ -689,8 +707,9 @@ load() {
       if (!result || !result.ok) {
         entry.dirty = true;
         this.save();
+        const reason = (result && result.error) || 'periksa koneksi';
         this.setDhikrSyncStatus(
-          `Gagal menyimpan ke spreadsheet: ${(result && result.error) || 'periksa koneksi'}. Angka lokal tetap aman.`,
+          `Gagal menyimpan ke spreadsheet: ${reason}. Angka lokal tetap aman.`,
           'error'
         );
         return false;
@@ -698,11 +717,20 @@ load() {
       entry.dirty = false;
       entry.sheetSynced = true;
       if (result.data && result.data.nama_dzikir) entry.name = String(result.data.nama_dzikir);
-      if (result.data && result.data.updated_at) entry.updatedAt = String(result.data.updated_at);
+      if (result.data && result.data.updated_at && !Number.isNaN(Date.parse(String(result.data.updated_at)))) {
+        entry.updatedAt = String(result.data.updated_at);
+      }
+      // Bersihkan flag dirty jika ada duplikat lokal dengan recordId sama
+      Object.values(this.state.dhikr.days[today] || {}).forEach(item => {
+        if (item && entry.recordId && String(item.recordId) === String(entry.recordId)) {
+          item.dirty = false;
+          item.sheetSynced = true;
+        }
+      });
       this.save();
       this.renderDhikrHistory();
       this.setDhikrSyncStatus(`${entry.name || 'Dzikir'} berhasil disimpan ke spreadsheet.`, 'synced');
-      showToast(`${entry.name || 'Dzikir'} (${Number(entry.count) || 0}x) tersimpan.`);
+      showToast(`${entry.name || 'Dzikir'} (${count}x) tersimpan.`);
       return true;
     } catch (error) {
       entry.dirty = true;
@@ -716,12 +744,25 @@ load() {
   },
 
   async saveCurrentDhikrAndNext() {
+    if (this.dhikrIsSaving) return false;
+    const savedKey = this.state.dhikr.selected;
+    const savedName = this.getDhikrInfo().name;
     const ok = await this.saveCurrentDhikr();
     if (!ok) return false;
     const nextKey = this.getNextDhikrKey();
-    if (nextKey && nextKey !== this.state.dhikr.selected) {
+    if (nextKey && nextKey !== savedKey) {
+      const searchInput = document.getElementById('dhikrSearchInput');
+      if (searchInput && searchInput.value.trim()) {
+        const nextOpt = Array.from(document.getElementById('dhikrSelect')?.options || [])
+          .find(option => option.value === nextKey);
+        if (nextOpt && nextOpt.hidden) {
+          searchInput.value = '';
+          this.filterDhikrOptions();
+        }
+      }
       this.applyDhikrSwitch(nextKey);
-      this.setDhikrSyncStatus('Berhasil disimpan & lanjut ke dzikir berikutnya.', 'synced');
+      const nextName = this.getDhikrInfo().name;
+      this.setDhikrSyncStatus(`${savedName} tersimpan! Lanjut ke ${nextName}.`, 'synced');
     }
     return true;
   },
@@ -1131,9 +1172,10 @@ load() {
           const savedTime = document.createElement('time');
           savedTime.className = 'dhikr-history-time';
           const updatedTimestamp = this.getDhikrUpdatedTimestamp(entry);
-          savedTime.textContent = updatedTimestamp
+          const timeText = updatedTimestamp
             ? `Pukul ${this.formatDhikrSavedTime(entry.updatedAt)}`
             : 'waktu tidak tersedia';
+          savedTime.textContent = entry.dirty === true ? `${timeText} · lokal` : timeText;
           if (updatedTimestamp) savedTime.dateTime = new Date(updatedTimestamp).toISOString();
 
           const adminActions = document.createElement('div');

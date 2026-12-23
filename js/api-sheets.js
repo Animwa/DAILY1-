@@ -440,14 +440,25 @@ const SheetsAPI = {
       sessionNumber: Number(entry.sessionNumber) || 1,
       updatedAt: entry.updatedAt || new Date().toISOString()
     };
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 20000) : null;
     try {
       const response = await fetch(apiUrl, {
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        signal: controller ? controller.signal : undefined,
         body: JSON.stringify({ sheet: 'DzikirLog', action: 'upsert_dhikr_log', payload })
       });
-      const result = await response.json();
+      const rawText = await response.text();
+      let result;
+      try {
+        result = JSON.parse(rawText);
+      } catch (_) {
+        const msg = 'Balasan spreadsheet tidak valid. Pastikan Code.gs sudah dideploy ulang.';
+        showToast(msg);
+        return { ok: false, error: msg };
+      }
       if (!result.ok) {
         showToast(result.error || 'Gagal menyinkronkan progres dzikir.');
         return result;
@@ -471,8 +482,13 @@ const SheetsAPI = {
       this.saveCache();
       return result;
     } catch (error) {
-      showToast(`Koneksi gagal saat menyinkronkan dzikir: ${error.message}`);
-      return { ok: false, error: error.message };
+      const message = error && error.name === 'AbortError'
+        ? 'Waktu simpan habis (timeout). Coba tekan Simpan & Selanjutnya lagi.'
+        : error.message;
+      showToast(`Koneksi gagal saat menyinkronkan dzikir: ${message}`);
+      return { ok: false, error: message };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   },
 
