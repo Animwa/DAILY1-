@@ -222,13 +222,18 @@ const DoaCustomModule = {
           fields: [
             { name: 'judul', label: 'Judul Doa', type: 'text', value: doa.judul || '', required: true, maxLength: 160 },
             { name: 'kategori', label: 'Kategori', type: 'text', value: doa.kategori || 'Harian', required: true, maxLength: 80 },
-            { name: 'arab', label: 'Teks Arab', type: 'textarea', value: doa.arab || '', rows: 3, dir: 'rtl', required: true },
+            { name: 'arab', label: 'Teks Arab', type: 'textarea', value: doa.arab || '', rows: 3, dir: 'rtl' },
             { name: 'latin', label: 'Transliterasi Latin', type: 'text', value: doa.latin || '' },
             { name: 'arti', label: 'Arti / Terjemahan', type: 'textarea', value: doa.arti || '', rows: 3, required: true }
           ],
           onSave: async values => {
             const res = await SheetsAPI.mutate('Doa', 'update', values, doa.id);
             if (!res || !res.ok) return false;
+            const rows = SheetsAPI.state.Doa || [];
+            const idx = rows.findIndex(item => String(item.id) === String(doa.id));
+            if (idx >= 0) rows[idx] = { ...rows[idx], ...values };
+            SheetsAPI.saveCache();
+            this.render();
             await SheetsAPI.syncAll();
             this.render();
             showToast('Doa berhasil diperbarui.');

@@ -589,6 +589,19 @@ const SheetsAPI = {
             this.state.HidupSehatLog = [...(this.state.HidupSehatLog || []), row];
             this.saveCache();
           }
+        } else if (Array.isArray(this.state[sheet])) {
+          if (action === 'update' || action === 'update_ibadah_session') {
+            const rows = [...this.state[sheet]];
+            const idx = rows.findIndex(item => String(item.id) === String(mutationId));
+            if (idx >= 0) {
+              rows[idx] = json.data ? { ...rows[idx], ...json.data } : { ...rows[idx], ...mutationPayload };
+              this.state[sheet] = rows;
+              this.saveCache();
+            }
+          } else if (action === 'delete' || action === 'delete_ibadah_session') {
+            this.state[sheet] = this.state[sheet].filter(item => String(item.id) !== String(mutationId));
+            this.saveCache();
+          }
         }
         if (pin) setSessionPinForToday(pin);
         this.isSynced = true;

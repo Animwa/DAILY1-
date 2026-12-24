@@ -4,6 +4,11 @@ const TrackerKeuanganModule = {
   selectedDate: getTodayISO(),
   habitSelectedDate: getTodayISO(),
   habitSelectedMonth: getCurrentMonthISO(),
+  homeHabitMonth: getCurrentMonthISO(),
+  homeHabitWeek: 'ALL',
+  habitSearchQuery: '',
+  habitSelectedId: '',
+  habitSearchDropdownOpen: false,
   financeSelectedMonth: getCurrentMonthISO(),
   financeVisibleCount: 20,
   financeCashflowWeek: Math.ceil(new Date().getDate() / 7),
@@ -16,6 +21,28 @@ const TrackerKeuanganModule = {
     document.getElementById('selectedDateLabel').textContent = formatDateLongID(this.selectedDate);
     document.getElementById('habitDatePicker').value = this.habitSelectedDate;
     document.getElementById('habitMonthPicker').value = this.habitSelectedMonth;
+    const homeHabitMonthPicker = document.getElementById('homeHabitMonthPicker');
+    if (homeHabitMonthPicker) {
+      homeHabitMonthPicker.value = this.homeHabitMonth;
+      homeHabitMonthPicker.addEventListener('change', () => {
+        this.homeHabitMonth = /^\d{4}-\d{2}$/.test(homeHabitMonthPicker.value)
+          ? homeHabitMonthPicker.value
+          : getCurrentMonthISO();
+        this.homeHabitWeek = 'ALL';
+        const weekSelect = document.getElementById('homeHabitWeekFilter');
+        if (weekSelect) weekSelect.value = 'ALL';
+        this.renderHomeHabitMonthlyGrid();
+      });
+    }
+    const homeHabitWeekFilter = document.getElementById('homeHabitWeekFilter');
+    if (homeHabitWeekFilter) {
+      homeHabitWeekFilter.value = this.homeHabitWeek;
+      homeHabitWeekFilter.addEventListener('change', () => {
+        this.homeHabitWeek = homeHabitWeekFilter.value || 'ALL';
+        this.renderHomeHabitMonthlyGrid();
+      });
+    }
+    this.bindHabitSearchDropdown();
     const financeMonthPicker = document.getElementById('financeMonthPicker');
     financeMonthPicker.value = this.financeSelectedMonth;
     financeMonthPicker.addEventListener('change', () => {
@@ -112,6 +139,9 @@ const TrackerKeuanganModule = {
 
     document.getElementById('habitMonthPicker').addEventListener('change', (e) => {
       this.habitSelectedMonth = e.target.value || getCurrentMonthISO();
+      this.homeHabitMonth = this.habitSelectedMonth;
+      const homePicker = document.getElementById('homeHabitMonthPicker');
+      if (homePicker) homePicker.value = this.homeHabitMonth;
       this.renderHabitMonthlyRecap();
       this.renderHomeHabitMonthlyGrid();
     });
@@ -229,22 +259,191 @@ const TrackerKeuanganModule = {
     window.updateAdminUiState?.();
   },
 
+  bindHabitSearchDropdown() {
+    const input = document.getElementById('habitSearchInput');
+    const clearBtn = document.getElementById('btnClearHabitFilter');
+    if (!input) return;
+    input.addEventListener('focus', () => {
+      this.habitSearchDropdownOpen = true;
+      this.renderHabitSearchDropdown();
+    });
+    input.addEventListener('click', () => {
+      if (this.habitSearchDropdownOpen) return;
+      this.habitSearchDropdownOpen = true;
+      this.renderHabitSearchDropdown();
+    });
+    input.addEventListener('input', () => {
+      this.habitSearchQuery = input.value;
+      this.habitSelectedId = '';
+      this.habitSearchDropdownOpen = true;
+      this.renderHabits();
+    });
+    clearBtn?.addEventListener('click', () => {
+      this.habitSearchQuery = '';
+      this.habitSelectedId = '';
+      input.value = '';
+      this.closeHabitSearchDropdown();
+      this.renderHabits();
+    });
+    document.addEventListener('click', event => {
+      if (!event.target.closest('.habit-search-control')) this.closeHabitSearchDropdown();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && this.habitSearchDropdownOpen) {
+        event.preventDefault();
+        this.closeHabitSearchDropdown();
+      }
+    });
+  },
+
+  closeHabitSearchDropdown() {
+    this.habitSearchDropdownOpen = false;
+    const dropdown = document.getElementById('habitSearchDropdown');
+    const input = document.getElementById('habitSearchInput');
+    dropdown?.classList.add('hidden');
+    input?.setAttribute('aria-expanded', 'false');
+  },
+
+  getFilteredHabits(habits = SheetsAPI.state.Habit || []) {
+    if (this.habitSelectedId) {
+      const match = habits.filter(h => String(h.id) === String(this.habitSelectedId));
+      if (match.length) return match;
+    }
+    const keyword = String(this.habitSearchQuery || '').trim().toLocaleLowerCase();
+    if (!keyword) return habits;
+    return habits.filter(h =>
+      [h.nama_habit, h.catatan_admin].some(val =>
+        String(val || '').toLocaleLowerCase().includes(keyword)
+      )
+    );
+  },
+
+  renderHabitSearchDropdown() {
+    const dropdown = document.getElementById('habitSearchDropdown');
+    const input = document.getElementById('habitSearchInput');
+    const clearBtn = document.getElementById('btnClearHabitFilter');
+    if (!dropdown || !input) return;
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !this.habitSelectedId && !String(this.habitSearchQuery || '').trim());
+    }
+    dropdown.replaceChildren();
+    if (!this.habitSearchDropdownOpen) {
+      dropdown.classList.add('hidden');
+      input.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const habits = SheetsAPI.state.Habit || [];
+    const keyword = String(this.habitSearchQuery || '').trim().toLocaleLowerCase();
+    const matched = keyword
+      ? habits.filter(h =>
+          [h.nama_habit, h.catatan_admin].some(val =>
+            String(val || '').toLocaleLowerCase().includes(keyword)
+          )
+        )
+      : habits;
+
+    dropdown.classList.remove('hidden');
+    input.setAttribute('aria-expanded', 'true');
+
+    if (!matched.length) {
+      const empty = document.createElement('p');
+      empty.className = 'doa-search-empty';
+      empty.textContent = 'Tidak ada habit yang cocok.';
+      dropdown.appendChild(empty);
+      return;
+    }
+
+    const allOption = document.createElement('button');
+    allOption.type = 'button';
+    allOption.className = 'doa-search-option habit-search-option';
+    allOption.setAttribute('role', 'option');
+    allOption.setAttribute('aria-selected', String(!this.habitSelectedId));
+    const allTitle = document.createElement('span');
+    allTitle.className = 'doa-search-option-title';
+    allTitle.textContent = `Semua habit (${habits.length})`;
+    allOption.appendChild(allTitle);
+    allOption.addEventListener('click', () => {
+      this.habitSelectedId = '';
+      this.habitSearchQuery = '';
+      input.value = '';
+      this.closeHabitSearchDropdown();
+      this.renderHabits();
+    });
+    dropdown.appendChild(allOption);
+
+    matched.forEach(habit => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'doa-search-option habit-search-option';
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(String(this.habitSelectedId) === String(habit.id)));
+
+      const body = document.createElement('div');
+      body.className = 'habit-search-option-body';
+      const title = document.createElement('span');
+      title.className = 'doa-search-option-title habit-search-option-name';
+      title.textContent = habit.nama_habit || 'Kegiatan';
+      body.appendChild(title);
+      if (habit.catatan_admin) {
+        const guide = document.createElement('span');
+        guide.className = 'habit-search-option-guide';
+        guide.textContent = `Panduan: ${habit.catatan_admin}`;
+        body.appendChild(guide);
+      }
+      option.appendChild(body);
+      option.addEventListener('click', () => {
+        this.habitSelectedId = String(habit.id);
+        this.habitSearchQuery = habit.nama_habit || '';
+        input.value = habit.nama_habit || '';
+        this.closeHabitSearchDropdown();
+        this.renderHabits();
+      });
+      dropdown.appendChild(option);
+    });
+  },
+
   renderHomeHabitMonthlyGrid() {
     const container = document.getElementById('homeHabitHorizontalGrid');
     const monthLabelEl = document.getElementById('homeHabitMonthLabel');
+    const monthPicker = document.getElementById('homeHabitMonthPicker');
+    const weekSelect = document.getElementById('homeHabitWeekFilter');
     if (!container) return;
 
-    const monthStr = this.habitSelectedMonth || getCurrentMonthISO();
+    const monthStr = this.homeHabitMonth || this.habitSelectedMonth || getCurrentMonthISO();
+    if (monthPicker && monthPicker.value !== monthStr) monthPicker.value = monthStr;
     const [yStr, mStr] = monthStr.split('-');
     const yearNum = Number(yStr) || new Date().getFullYear();
     const monthNum = Number(mStr) || (new Date().getMonth() + 1);
     const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
     const today = getTodayISO();
+    const weekFilter = this.homeHabitWeek || 'ALL';
+    if (weekSelect) {
+      const hasWeek5 = daysInMonth > 28;
+      const week5Opt = Array.from(weekSelect.options).find(o => o.value === '5');
+      if (week5Opt) week5Opt.disabled = !hasWeek5;
+      if (weekFilter === '5' && !hasWeek5) this.homeHabitWeek = 'ALL';
+      weekSelect.value = this.homeHabitWeek;
+    }
+    const activeWeek = this.homeHabitWeek || 'ALL';
+    let rangeStart = 1;
+    let rangeEnd = daysInMonth;
+    if (activeWeek !== 'ALL') {
+      const w = Number(activeWeek);
+      if (w >= 1 && w <= 5) {
+        rangeStart = (w - 1) * 7 + 1;
+        rangeEnd = Math.min(daysInMonth, w * 7);
+      }
+    }
+
     const monthLabel = new Intl.DateTimeFormat('id-ID', {
       month: 'long',
       year: 'numeric'
     }).format(new Date(yearNum, monthNum - 1, 1));
-    if (monthLabelEl) monthLabelEl.textContent = monthLabel;
+    if (monthLabelEl) {
+      monthLabelEl.textContent = activeWeek === 'ALL'
+        ? `${monthLabel} · Semua pekan`
+        : `${monthLabel} · Pekan ${activeWeek} (tgl ${rangeStart}–${rangeEnd})`;
+    }
 
     const habits = SheetsAPI.state.Habit || [];
     container.replaceChildren();
@@ -317,15 +516,26 @@ const TrackerKeuanganModule = {
       const trackRow = document.createElement('div');
       trackRow.className = 'home-habit-track-row';
 
+      const isWeekView = activeWeek !== 'ALL';
       const scroller = document.createElement('div');
-      scroller.className = 'home-habit-scroller';
+      scroller.className = `home-habit-scroller${isWeekView ? ' is-week-view' : ''}`;
       scroller.setAttribute('role', 'list');
-      scroller.setAttribute('aria-label', `Progres harian ${habit.nama_habit || 'habit'} bulan ${monthLabel}`);
+      scroller.setAttribute(
+        'aria-label',
+        isWeekView
+          ? `Progres harian ${habit.nama_habit || 'habit'} bulan ${monthLabel} pekan ${activeWeek}`
+          : `Progres harian ${habit.nama_habit || 'habit'} bulan ${monthLabel}`
+      );
+
+      const visibleDayStates = isWeekView
+        ? dayStates.filter(cell => cell.day >= rangeStart && cell.day <= rangeEnd)
+        : dayStates;
 
       const strip = document.createElement('div');
-      strip.className = 'home-habit-days-strip';
+      strip.className = `home-habit-days-strip${isWeekView ? ' is-week-view' : ''}`;
+      strip.style.setProperty('--visible-days', String(visibleDayStates.length || 1));
 
-      dayStates.forEach(cell => {
+      visibleDayStates.forEach(cell => {
         const node = document.createElement('div');
         node.className = 'habit-day-node';
         node.setAttribute('role', 'listitem');
@@ -417,12 +627,14 @@ const TrackerKeuanganModule = {
       habitRow.append(infoRow, trackRow);
       container.appendChild(habitRow);
 
-      // Scroll otomatis ke dekat hari ini agar progres terbaru langsung terlihat
+      // Scroll otomatis ke dekat hari ini hanya saat menampilkan semua pekan bulan berjalan
       const todayIndex = Math.max(0, Number(today.slice(8, 10)) - 1);
-      if (monthStr === getCurrentMonthISO() && todayIndex > 4) {
+      if (activeWeek === 'ALL' && monthStr === getCurrentMonthISO() && todayIndex > 4) {
         window.requestAnimationFrame(() => {
           scroller.scrollLeft = Math.max(0, (todayIndex - 4) * 32);
         });
+      } else {
+        scroller.scrollLeft = 0;
       }
     });
   },
@@ -573,12 +785,19 @@ const TrackerKeuanganModule = {
     document.getElementById('habitConsistencyBadge').textContent = `${pct}% (${doneCount}/${habits.length})`;
 
     container.innerHTML = '';
+    this.renderHabitSearchDropdown();
     if (!habits.length) {
       container.innerHTML = '<p class="empty-state">Belum ada kegiatan habit untuk ditampilkan.</p>';
       return;
     }
 
-    habits.forEach(habit => {
+    const visibleHabits = this.getFilteredHabits(habits);
+    if (!visibleHabits.length) {
+      container.innerHTML = '<p class="empty-state">Tidak ada habit yang cocok dengan pencarian.</p>';
+      return;
+    }
+
+    visibleHabits.forEach(habit => {
       const log = this.findHabitLog(habit.id, targetDate);
       const isDone = log ? log.status === 'done' : false;
       const viewerNoteText = log && log.catatan_viewer ? log.catatan_viewer : '';
@@ -1001,7 +1220,7 @@ const TrackerKeuanganModule = {
             title: 'Edit Target',
             fields: [
               { name: 'judul', label: 'Nama Target', type: 'text', value: target.judul || '', required: true, maxLength: 160 },
-              { name: 'tenggat', label: 'Tanggal Target', type: 'date', value: normalizeDateISO(target.tenggat) || '', required: true },
+              { name: 'tenggat', label: 'Tanggal Target', type: 'date', value: normalizeDateISO(target.tenggat) || '', required: false },
               { name: 'status', label: 'Status', type: 'select', value: completed ? 'Selesai' : 'Aktif', options: ['Aktif', 'Selesai'] }
             ],
             onSave: async values => {
@@ -1107,7 +1326,7 @@ const TrackerKeuanganModule = {
                 { value: 'piutang', label: 'Piutang / Titipan' }
               ] },
               { name: 'kategori', label: 'Kategori', type: 'text', value: r.kategori || '', required: true, maxLength: 80 },
-              { name: 'nominal', label: 'Nominal (Rp)', type: 'number', value: Number(r.nominal) || 1, min: 1, required: true },
+              { name: 'nominal', label: 'Nominal (Rp)', type: 'number', value: Number(r.nominal) || 1, min: 1, step: 'any', required: true },
               { name: 'metode', label: 'Metode Pembayaran', type: 'select', value: method || 'Cash', options: ['Cash', 'QRIS', 'TF'] },
               { name: 'keterangan', label: 'Keterangan', type: 'text', value: note || '' }
             ],
@@ -1337,13 +1556,15 @@ const TrackerKeuanganModule = {
             title: 'Edit Pintasan Tautan',
             fields: [
               { name: 'judul', label: 'Judul Tautan', type: 'text', value: l.judul || '', required: true, maxLength: 160 },
-              { name: 'isi', label: 'URL (https://...)', type: 'url', value: l.isi || '', required: true }
+              { name: 'isi', label: 'URL (https://...)', type: 'text', value: l.isi || '', required: true }
             ],
             onSave: async values => {
+              let safeUrl = String(values.isi || '').trim();
+              if (safeUrl && !/^https?:\/\//i.test(safeUrl)) safeUrl = `https://${safeUrl}`;
               const res = await SheetsAPI.mutate('Catatan', 'update', {
                 tipe: 'link',
                 judul: values.judul,
-                isi: values.isi
+                isi: safeUrl
               }, l.id);
               if (!res || !res.ok) return false;
               await this.refresh();

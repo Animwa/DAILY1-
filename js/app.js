@@ -150,6 +150,123 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   window.updateAdminUiState = updateAdminUiState;
 
+  // Cek ulang masa berlaku sesi admin 15 menit saat kembali ke PWA atau secara berkala
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) updateAdminUiState();
+  });
+  window.setInterval(updateAdminUiState, 30000);
+
+  // Modal edit admin serbaguna (digunakan untuk semua input yang dikelola admin)
+  const adminEditModal = document.getElementById('adminEditModal');
+  const adminEditForm = document.getElementById('adminEditForm');
+  const adminEditFields = document.getElementById('adminEditFields');
+  const adminEditTitle = document.getElementById('adminEditTitle');
+  const btnAdminEditSave = document.getElementById('btnAdminEditSave');
+  const btnAdminEditCancel = document.getElementById('btnAdminEditCancel');
+  let activeAdminEditHandler = null;
+  let activeAdminEditFields = [];
+
+  const closeAdminEditModal = () => {
+    activeAdminEditHandler = null;
+    activeAdminEditFields = [];
+    adminEditFields.replaceChildren();
+    if (adminEditModal.open) adminEditModal.close();
+  };
+
+  btnAdminEditCancel?.addEventListener('click', closeAdminEditModal);
+  adminEditModal?.addEventListener('cancel', () => {
+    activeAdminEditHandler = null;
+    activeAdminEditFields = [];
+  });
+
+  adminEditForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!activeAdminEditHandler) return;
+    const values = {};
+    for (const field of activeAdminEditFields) {
+      const el = adminEditFields.querySelector(`[data-edit-field="${field.name}"]`);
+      if (!el) continue;
+      if (field.type === 'checkbox') values[field.name] = Boolean(el.checked);
+      else if (field.type === 'number') values[field.name] = el.value === '' ? '' : Number(el.value);
+      else values[field.name] = String(el.value || '').trim();
+    }
+    btnAdminEditSave.disabled = true;
+    btnAdminEditSave.textContent = 'Menyimpan...';
+    try {
+      const ok = await activeAdminEditHandler(values);
+      if (ok !== false) closeAdminEditModal();
+    } catch (error) {
+      console.error('Gagal menyimpan edit admin:', error);
+      showToast(`Gagal menyimpan perubahan: ${error.message || error}`);
+    } finally {
+      btnAdminEditSave.disabled = false;
+      btnAdminEditSave.textContent = 'Simpan Perubahan';
+    }
+  });
+
+  window.openAdminEditModal = ({ title = 'Edit Data', fields = [], onSave }) => {
+    if (!adminEditModal || typeof onSave !== 'function') return;
+    activeAdminEditHandler = onSave;
+    activeAdminEditFields = fields;
+    adminEditTitle.textContent = title;
+    adminEditFields.replaceChildren();
+
+    fields.forEach(field => {
+      if (field.type === 'checkbox') {
+        const label = document.createElement('label');
+        label.className = 'toggle-row';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.dataset.editField = field.name;
+        input.checked = Boolean(field.value);
+        label.append(input, document.createTextNode(` ${field.label || field.name}`));
+        adminEditFields.appendChild(label);
+        return;
+      }
+
+      const label = document.createElement('label');
+      label.className = 'field-label';
+      label.textContent = field.label || field.name;
+
+      let input;
+      if (field.type === 'textarea') {
+        input = document.createElement('textarea');
+        input.rows = field.rows || 3;
+      } else if (field.type === 'select') {
+        input = document.createElement('select');
+        (field.options || []).forEach(opt => {
+          const option = document.createElement('option');
+          if (typeof opt === 'object') {
+            option.value = String(opt.value);
+            option.textContent = String(opt.label);
+          } else {
+            option.value = String(opt);
+            option.textContent = String(opt);
+          }
+          input.appendChild(option);
+        });
+      } else {
+        input = document.createElement('input');
+        input.type = field.type || 'text';
+        if (field.min !== undefined) input.min = String(field.min);
+        if (field.max !== undefined) input.max = String(field.max);
+        if (field.step !== undefined) input.step = String(field.step);
+      }
+
+      input.className = 'input';
+      input.dataset.editField = field.name;
+      if (field.required) input.required = true;
+      if (field.placeholder) input.placeholder = field.placeholder;
+      if (field.maxLength) input.maxLength = field.maxLength;
+      if (field.dir) input.dir = field.dir;
+      input.value = field.value !== undefined && field.value !== null ? String(field.value) : '';
+      label.appendChild(input);
+      adminEditFields.appendChild(label);
+    });
+
+    adminEditModal.showModal();
+  };
+
   const updateSyncIndicator = () => {
     const badge = document.getElementById('syncStatusBadge');
     if (!badge) return;
@@ -284,12 +401,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     await fullSync();
   });
 
-  document.getElementById('btnSyncDhikr').addEventListener('click', async () => {
-    if (!getApiUrl()) {
-      await window.promptApiUrlForSync();
-      return;
-    }
-    await fullSync();
+  document.getElementById('btnSyncDhikr').addEventListener('click', () => {
+    PersonalTrackerModule.openDhikrSaveNextModal();
   });
 
   // Inisialisasi Modul
@@ -330,7 +443,14 @@ async function fullSync() {
   const ok = await SheetsAPI.syncAll();
   if (ok) {
     await PersonalTrackerModule.syncIbadahFromSheets();
-    await PersonalTrackerModule.syncDhikrLogsFromSheets();
+    if (!PersonalTrackerModule.dhikrIsSaving && !PersonalTrackerModule.hasDirtyDhikr()) {
+      await PersonalTrackerModule.syncDhikrLogsFromSheets();
+    } else {
+      PersonalTrackerModule.setDhikrSyncStatus(
+        'Ada hitungan dzikir lokal belum disimpan. Auto-pull dilewati agar angka tidak tertimpa.',
+        'local'
+      );
+    }
     PersonalTrackerModule.syncWellnessFromSheets();
     DoaCustomModule.render();
     TrackerKeuanganModule.renderAll();

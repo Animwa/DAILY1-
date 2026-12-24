@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=26" />
+  <link rel="stylesheet" href="css/style.css?v=28" />
 </head>
 <body>
   <div class="app-shell">
@@ -117,6 +117,21 @@
               </div>
               <button type="button" class="text-btn" data-shortcut-tab="tracker" data-shortcut-sub="tr-habit" aria-label="Buka habit">Buka habit →</button>
             </div>
+            <div class="home-habit-controls">
+              <label class="field-label" for="homeHabitMonthPicker">Bulan
+                <input type="month" id="homeHabitMonthPicker" class="input" aria-label="Pilih bulan habit beranda" />
+              </label>
+              <label class="field-label" for="homeHabitWeekFilter">Pekan
+                <select id="homeHabitWeekFilter" class="input" aria-label="Pilih pekan habit beranda">
+                  <option value="ALL">Semua pekan</option>
+                  <option value="1">Pekan 1 (1–7)</option>
+                  <option value="2">Pekan 2 (8–14)</option>
+                  <option value="3">Pekan 3 (15–21)</option>
+                  <option value="4">Pekan 4 (22–28)</option>
+                  <option value="5">Pekan 5 (29–akhir)</option>
+                </select>
+              </label>
+            </div>
             <div id="homeHabitHorizontalGrid" class="home-habit-list" role="region" aria-label="Grid habit bulanan horizontal">
               <p class="empty-state">Belum ada kegiatan habit.</p>
             </div>
@@ -185,7 +200,12 @@
           </form>
           <datalist id="quranSurahOptions"></datalist>
           <div class="card">
-            <h2 class="section-title">Riwayat progres & sesi harian</h2>
+            <h2 class="section-title">Riwayat progres &amp; sesi harian</h2>
+            <div class="form-row history-month-row">
+              <label class="field-label nowrap" for="ibadahHistoryMonthPicker">Bulan:</label>
+              <input type="month" id="ibadahHistoryMonthPicker" class="input" aria-label="Filter bulan riwayat progres dan murojaah" />
+              <button type="button" class="btn-secondary sm" id="btnIbadahHistoryAllMonths">Semua</button>
+            </div>
             <div id="ibadahProgressHistory" class="stack"></div>
             <button type="button" class="btn-secondary hidden" id="btnIbadahHistoryMore">Muat lebih banyak</button>
           </div>
@@ -250,6 +270,8 @@
             <input id="customDhikrLatin" class="input" type="text" maxlength="120" placeholder="Teks Latin / transliterasi" />
             <input id="customDhikrArabic" class="input arabic-input" type="text" dir="rtl" maxlength="300" placeholder="Teks Arab (opsional)" />
             <textarea id="customDhikrMeaning" class="input" rows="2" maxlength="300" placeholder="Arti ringkas" required></textarea>
+            <label class="field-label" for="customDhikrTarget">Target hitungan dzikir (opsional, default 33)</label>
+            <input id="customDhikrTarget" class="input" type="number" min="1" max="100000" inputmode="numeric" placeholder="Contoh: 33, 66, 100" />
             <button type="submit" class="btn-primary" id="btnSubmitCustomDhikr">Simpan dzikir</button>
           </form>
           <div class="card">
@@ -259,6 +281,11 @@
           </div>
           <article class="card">
             <h2 class="section-title">Riwayat dzikir harian</h2>
+            <div class="form-row history-month-row">
+              <label class="field-label nowrap" for="dhikrHistoryMonthPicker">Bulan:</label>
+              <input type="month" id="dhikrHistoryMonthPicker" class="input" aria-label="Filter bulan riwayat dzikir" />
+              <button type="button" class="btn-secondary sm" id="btnDhikrHistoryAllMonths">Semua</button>
+            </div>
             <div id="dhikrHistory" class="stack"></div>
             <button type="button" class="btn-secondary hidden" id="btnDhikrHistoryMore">Muat lebih banyak</button>
           </article>
@@ -495,6 +522,11 @@
           </form>
           <div class="card">
             <h2 class="section-title">Sudah ngapain saja?</h2>
+            <div class="form-row history-month-row">
+              <label class="field-label nowrap" for="wellnessHistoryMonthPicker">Bulan:</label>
+              <input type="month" id="wellnessHistoryMonthPicker" class="input" aria-label="Filter bulan riwayat hidup sehat" />
+              <button type="button" class="btn-secondary sm" id="btnWellnessHistoryAllMonths">Semua</button>
+            </div>
             <div id="wellnessHistory" class="stack"></div>
             <button type="button" class="btn-secondary hidden" id="btnWellnessHistoryMore">Muat lebih banyak</button>
           </div>
@@ -522,6 +554,14 @@
             <div class="form-row">
               <label for="habitDatePicker" class="field-label nowrap">Tanggal:</label>
               <input type="date" id="habitDatePicker" class="input" />
+            </div>
+            <div class="form-row habit-search-row">
+              <div class="habit-search-control">
+                <label class="visually-hidden" for="habitSearchInput">Cari habit</label>
+                <input type="search" id="habitSearchInput" class="input" placeholder="Cari nama habit atau panduan..." aria-label="Cari habit berdasarkan nama atau panduan" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="habitSearchDropdown" aria-expanded="false" autocomplete="off" />
+                <div id="habitSearchDropdown" class="doa-search-dropdown hidden" role="listbox" aria-label="Pilihan habit"></div>
+              </div>
+              <button type="button" class="btn-secondary sm hidden" id="btnClearHabitFilter">Semua</button>
             </div>
             <p class="card-sub">Centang kegiatan yang sudah dilakukan dan isi catatan pelaksanaan harian.</p>
           </div>
@@ -709,11 +749,11 @@
   <!-- Modal konfirmasi saat pindah dzikir dengan hitungan belum tersimpan -->
   <dialog id="dhikrDirtyModal" class="modal">
     <div class="modal-box">
-      <h2 class="section-title">Dzikir Belum Disimpan</h2>
-      <p class="card-sub" id="dhikrDirtyMessage">Hitungan dzikir saat ini belum disimpan ke spreadsheet.</p>
+      <h2 class="section-title">Simpan Dzikir &amp; Selanjutnya</h2>
+      <p class="card-sub" id="dhikrDirtyMessage">Simpan hitungan dzikir saat ini ke spreadsheet dan lanjut ke dzikir berikutnya?</p>
       <div class="modal-actions-stack">
-        <button type="button" class="btn-primary" id="btnDhikrModalSave">Simpan Dzikir dulu</button>
-        <button type="button" class="btn-secondary" id="btnDhikrModalDiscard">Pindah tanpa simpan</button>
+        <button type="button" class="btn-primary" id="btnDhikrModalSave">Simpan &amp; Lanjut</button>
+        <button type="button" class="btn-secondary" id="btnDhikrModalDiscard">Lanjut tanpa simpan</button>
         <button type="button" class="text-btn" id="btnDhikrModalCancel">Batal</button>
       </div>
     </div>
@@ -731,14 +771,14 @@
     </form>
   </dialog>
 
-  <script src="js/config.js?v=26"></script>
-  <script src="js/api-sheets.js?v=26"></script>
-  <script src="js/quran.js?v=26"></script>
-  <script src="js/doa-custom.js?v=26"></script>
-  <script src="js/kiblat-cuaca.js?v=26"></script>
-  <script src="js/tracker-keuangan.js?v=26"></script>
-  <script src="js/personal-tracker.js?v=26"></script>
-  <script src="js/app-tools.js?v=26"></script>
-  <script src="js/app.js?v=26"></script>
+  <script src="js/config.js?v=28"></script>
+  <script src="js/api-sheets.js?v=28"></script>
+  <script src="js/quran.js?v=28"></script>
+  <script src="js/doa-custom.js?v=28"></script>
+  <script src="js/kiblat-cuaca.js?v=28"></script>
+  <script src="js/tracker-keuangan.js?v=28"></script>
+  <script src="js/personal-tracker.js?v=28"></script>
+  <script src="js/app-tools.js?v=28"></script>
+  <script src="js/app.js?v=28"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 const PersonalTrackerModule = {
   state: {
-dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', meaning: '' }, target: 33, sound: false, days: {} },
+    dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', meaning: '' }, target: 33, targets: {}, sound: false, days: {} },
     cycle: { startDate: '', cycleLength: 28, periodLength: 5, days: {}, private: false, settingsUpdatedAt: '', pendingDeletes: [] },
     ibadah: { reading: {}, murojaah: {} },
     wellness: { targetMl: 2000, days: {} }
@@ -11,9 +11,13 @@ dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', mea
   dhikrSyncQueued: false,
   dhikrIsSaving: false,
   pendingDhikrSwitchKey: null,
+  dhikrSessionResetMs: 2 * 60 * 60 * 1000,
   dhikrHistoryLimit: 14,
   ibadahHistoryLimit: 30,
   wellnessHistoryLimit: 14,
+  ibadahHistoryMonth: typeof getCurrentMonthISO === 'function' ? getCurrentMonthISO() : new Date().toISOString().slice(0, 7),
+  dhikrHistoryMonth: typeof getCurrentMonthISO === 'function' ? getCurrentMonthISO() : new Date().toISOString().slice(0, 7),
+  wellnessHistoryMonth: typeof getCurrentMonthISO === 'function' ? getCurrentMonthISO() : new Date().toISOString().slice(0, 7),
 
   init() {
     this.load();
@@ -81,6 +85,14 @@ load() {
         }
         const target = Number(this.state.dhikr.target);
         this.state.dhikr.target = Number.isInteger(target) && target >= 1 && target <= 100000 ? target : 33;
+        const normalizedTargets = {};
+        if (validObject(saved.dhikr.targets)) {
+          Object.keys(saved.dhikr.targets).forEach(key => {
+            const t = Number(saved.dhikr.targets[key]);
+            if (Number.isInteger(t) && t >= 1 && t <= 100000) normalizedTargets[key] = t;
+          });
+        }
+        this.state.dhikr.targets = normalizedTargets;
         this.state.dhikr.sound = Boolean(saved.dhikr.sound); // <-- Tambahan untuk opsi bunyi
         Object.keys(this.state.dhikr.days).forEach(date => {
           if (!validObject(this.state.dhikr.days[date])) {
@@ -335,6 +347,13 @@ load() {
         meaning.textContent = String(entry.arti);
         card.appendChild(meaning);
       }
+      const entryTarget = Number(entry.target);
+      if (Number.isInteger(entryTarget) && entryTarget >= 1 && entryTarget <= 100000) {
+        const targetBadge = document.createElement('span');
+        targetBadge.className = 'dhikr-target-badge';
+        targetBadge.textContent = `Target ${entryTarget}x`;
+        card.appendChild(targetBadge);
+      }
       const selectBtn = document.createElement('button');
       selectBtn.type = 'button';
       selectBtn.className = 'btn-secondary sm';
@@ -365,6 +384,8 @@ load() {
     const resetForm = () => {
       form.reset();
       document.getElementById('customDhikrId').value = '';
+      const targetEl = document.getElementById('customDhikrTarget');
+      if (targetEl) targetEl.value = '';
       document.getElementById('customDhikrFormTitle').textContent = 'Tambah dzikir bersama';
       document.getElementById('btnSubmitCustomDhikr').textContent = 'Simpan dzikir';
       document.getElementById('btnCancelCustomDhikr').classList.add('hidden');
@@ -372,11 +393,23 @@ load() {
     document.getElementById('btnCancelCustomDhikr').addEventListener('click', resetForm);
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      const targetInput = document.getElementById('customDhikrTarget');
+      const rawTarget = targetInput ? targetInput.value.trim() : '';
+      let parsedTarget = '';
+      if (rawTarget !== '') {
+        const numTarget = Number(rawTarget);
+        if (!Number.isInteger(numTarget) || numTarget < 1 || numTarget > 100000) {
+          showToast('Target custom dzikir harus berupa angka bulat 1–100.000.');
+          return;
+        }
+        parsedTarget = numTarget;
+      }
       const payload = {
         nama: document.getElementById('customDhikrName').value.trim(),
         latin: document.getElementById('customDhikrLatin').value.trim(),
         arab: document.getElementById('customDhikrArabic').value.trim(),
-        arti: document.getElementById('customDhikrMeaning').value.trim()
+        arti: document.getElementById('customDhikrMeaning').value.trim(),
+        target: parsedTarget
       };
       const fields = [payload.nama, payload.latin, payload.arab, payload.arti];
       if (!payload.nama || !payload.arti ||
@@ -393,12 +426,26 @@ load() {
       const result = await SheetsAPI.mutate('DzikirCustom', action, payload, id || null);
       if (!result || !result.ok) return;
       const rows = SheetsAPI.state.DzikirCustom || [];
+      const savedId = action === 'create' ? result.id : id;
       if (action === 'create') {
-        rows.push({ ...payload, id: result.id, created_at: new Date().toISOString() });
+        rows.push({ ...payload, id: savedId, created_at: new Date().toISOString() });
       } else {
         const index = rows.findIndex(row => String(row.id) === String(id));
         if (index >= 0) rows[index] = { ...rows[index], ...payload };
       }
+      if (!this.state.dhikr.targets || typeof this.state.dhikr.targets !== 'object') this.state.dhikr.targets = {};
+      const sharedKey = `shared-${String(savedId)}`;
+      if (parsedTarget) {
+        this.state.dhikr.targets[sharedKey] = parsedTarget;
+        if (this.state.dhikr.selected === sharedKey) {
+          this.state.dhikr.target = parsedTarget;
+          const activeEntry = this.getDhikrEntry();
+          if (activeEntry) activeEntry.target = parsedTarget;
+        }
+      } else {
+        delete this.state.dhikr.targets[sharedKey];
+      }
+      this.save();
       SheetsAPI.state.DzikirCustom = rows;
       SheetsAPI.saveCache();
       resetForm();
@@ -414,6 +461,8 @@ load() {
     document.getElementById('customDhikrLatin').value = String(entry.latin || '');
     document.getElementById('customDhikrArabic').value = String(entry.arab || '');
     document.getElementById('customDhikrMeaning').value = String(entry.arti || '');
+    const targetEl = document.getElementById('customDhikrTarget');
+    if (targetEl) targetEl.value = entry.target ? String(entry.target) : '';
     document.getElementById('customDhikrFormTitle').textContent = 'Edit dzikir bersama';
     document.getElementById('btnSubmitCustomDhikr').textContent = 'Perbarui dzikir';
     document.getElementById('btnCancelCustomDhikr').classList.remove('hidden');
@@ -426,12 +475,34 @@ load() {
     if (!result || !result.ok) return;
     SheetsAPI.state.DzikirCustom = (SheetsAPI.state.DzikirCustom || [])
       .filter(row => String(row.id) !== String(entry.id));
+    if (this.state.dhikr.targets) delete this.state.dhikr.targets[`shared-${entry.id}`];
     if (this.state.dhikr.selected === `shared-${entry.id}`) this.state.dhikr.selected = 'subhanallah';
     SheetsAPI.saveCache();
     this.save();
     this.renderAll();
     await SheetsAPI.syncAll();
     this.renderAll();
+  },
+
+  getDhikrTargetById(dhikrId) {
+    const id = String(dhikrId || this.state.dhikr.selected || '');
+    if (id.startsWith('shared-')) {
+      const customId = id.slice('shared-'.length);
+      const entry = (SheetsAPI.state.DzikirCustom || []).find(item => String(item.id) === customId);
+      const remoteTarget = Number(entry && entry.target);
+      if (Number.isInteger(remoteTarget) && remoteTarget >= 1 && remoteTarget <= 100000) {
+        return remoteTarget;
+      }
+    }
+    const localMap = this.state.dhikr.targets;
+    if (localMap && typeof localMap === 'object') {
+      const localTarget = Number(localMap[id]);
+      if (Number.isInteger(localTarget) && localTarget >= 1 && localTarget <= 100000) {
+        return localTarget;
+      }
+    }
+    const fallback = Number(this.state.dhikr.target);
+    return Number.isInteger(fallback) && fallback >= 1 && fallback <= 100000 ? fallback : 33;
   },
 
   getDhikrInfo() {
@@ -477,63 +548,110 @@ load() {
     }).format(new Date(timestamp)).replace(':', '.');
   },
 
+  isDhikrSessionExpired(entry, now = Date.now()) {
+    const ts = this.getDhikrUpdatedTimestamp(entry);
+    if (!ts) return false;
+    const resetMs = Number(this.dhikrSessionResetMs) || (2 * 60 * 60 * 1000);
+    return (now - ts) >= resetMs;
+  },
+
   getDhikrEntry(date = getTodayISO()) {
     const days = this.state.dhikr.days;
     if (!days[date]) days[date] = {};
     const id = this.state.dhikr.selected;
     const info = this.getDhikrInfo();
+    const defaultTarget = this.getDhikrTargetById(id);
+    const now = Date.now();
     const matches = Object.keys(days[date])
       .filter(key => String(days[date][key] && (days[date][key].dhikrId || key)) === id)
       .sort((left, right) => {
-        const dirtyDiff = Number(Boolean(days[date][right] && days[date][right].dirty)) -
-          Number(Boolean(days[date][left] && days[date][left].dirty));
+        const leftEntry = days[date][left];
+        const rightEntry = days[date][right];
+        const leftExpired = this.isDhikrSessionExpired(leftEntry, now);
+        const rightExpired = this.isDhikrSessionExpired(rightEntry, now);
+        if (leftExpired !== rightExpired) return Number(leftExpired) - Number(rightExpired);
+        const dirtyDiff = Number(Boolean(rightEntry && rightEntry.dirty)) -
+          Number(Boolean(leftEntry && leftEntry.dirty));
         if (dirtyDiff !== 0) return dirtyDiff;
-        return this.getDhikrUpdatedTimestamp(days[date][right]) - this.getDhikrUpdatedTimestamp(days[date][left]) ||
+        const leftFresh = !this.getDhikrUpdatedTimestamp(leftEntry) && !leftEntry.sheetSynced && Number(leftEntry.count) === 0;
+        const rightFresh = !this.getDhikrUpdatedTimestamp(rightEntry) && !rightEntry.sheetSynced && Number(rightEntry.count) === 0;
+        if (leftFresh !== rightFresh) return Number(rightFresh) - Number(leftFresh);
+        return this.getDhikrUpdatedTimestamp(rightEntry) - this.getDhikrUpdatedTimestamp(leftEntry) ||
           left.localeCompare(right);
       });
-    const activeKey = matches[0] || id;
-    if (!days[date][activeKey]) {
+
+    if (!matches.length) {
       days[date][id] = {
         count: 0,
-        target: this.state.dhikr.target,
+        target: defaultTarget,
         name: info.name,
         dhikrId: id,
         recordId: this.createDhikrRecordId(),
         updatedAt: '',
+        sessionNumber: 1,
         sheetSynced: false,
         dirty: false
       };
+      return days[date][id];
     }
-    const entry = days[date][activeKey];
-    if (!entry.name || entry.name === info.latin) entry.name = info.name;
-    entry.dhikrId = id;
-    if (!entry.recordId) entry.recordId = this.createDhikrRecordId();
-    entry.sheetSynced = entry.sheetSynced === true;
-    entry.dirty = entry.dirty === true;
-    return entry;
+
+    const topEntry = days[date][matches[0]];
+    if (this.isDhikrSessionExpired(topEntry, now)) {
+      const maxSession = matches.reduce((max, key) =>
+        Math.max(max, Number(days[date][key] && days[date][key].sessionNumber) || 0), 0) || matches.length;
+      const nextSessionNumber = maxSession + 1;
+      const nextKey = `${id}-session-${nextSessionNumber}`;
+      days[date][nextKey] = {
+        count: 0,
+        target: defaultTarget,
+        name: info.name,
+        dhikrId: id,
+        recordId: this.createDhikrRecordId(),
+        updatedAt: '',
+        sessionNumber: nextSessionNumber,
+        sheetSynced: false,
+        dirty: false
+      };
+      return days[date][nextKey];
+    }
+
+    if (!topEntry.name || topEntry.name === info.latin) topEntry.name = info.name;
+    topEntry.dhikrId = id;
+    if (!topEntry.recordId) topEntry.recordId = this.createDhikrRecordId();
+    if (!topEntry.sheetSynced && !topEntry.dirty && Number(topEntry.count) === 0) {
+      topEntry.target = defaultTarget;
+    }
+    topEntry.sheetSynced = topEntry.sheetSynced === true;
+    topEntry.dirty = topEntry.dirty === true;
+    return topEntry;
   },
 
   getDhikrEntryForSave(date = getTodayISO()) {
     const days = this.state.dhikr.days;
     if (!days[date]) days[date] = {};
     const dhikrId = this.state.dhikr.selected;
+    const defaultTarget = this.getDhikrTargetById(dhikrId);
+    const resetMs = Number(this.dhikrSessionResetMs) || (2 * 60 * 60 * 1000);
     const entries = Object.keys(days[date])
       .filter(key => String(days[date][key] && (days[date][key].dhikrId || key)) === dhikrId)
       .map(key => ({ key, entry: days[date][key] }))
-      .sort((left, right) =>
-        this.getDhikrUpdatedTimestamp(right.entry) - this.getDhikrUpdatedTimestamp(left.entry) ||
-        left.key.localeCompare(right.key)
-      );
+      .sort((left, right) => {
+        const leftFresh = !this.getDhikrUpdatedTimestamp(left.entry) && !left.entry.sheetSynced && Number(left.entry.count) === 0;
+        const rightFresh = !this.getDhikrUpdatedTimestamp(right.entry) && !right.entry.sheetSynced && Number(right.entry.count) === 0;
+        if (leftFresh !== rightFresh) return Number(rightFresh) - Number(leftFresh);
+        return this.getDhikrUpdatedTimestamp(right.entry) - this.getDhikrUpdatedTimestamp(left.entry) ||
+          left.key.localeCompare(right.key);
+      });
     const latest = entries[0];
     const now = Date.now();
     const latestTimestamp = latest ? this.getDhikrUpdatedTimestamp(latest.entry) : 0;
     const elapsed = now - latestTimestamp;
-    if (latest && !latestTimestamp && entries.length === 1 &&
-        Number(latest.entry.count) === 0 && !latest.entry.sheetSynced) {
-      latest.entry.sessionNumber = 1;
+    if (latest && !latestTimestamp && Number(latest.entry.count) === 0 && !latest.entry.sheetSynced) {
+      latest.entry.sessionNumber = Number(latest.entry.sessionNumber) || entries.length || 1;
+      latest.entry.target = defaultTarget;
       return latest.entry;
     }
-    if (latest && latestTimestamp && elapsed >= 0 && elapsed < 60 * 60 * 1000) {
+    if (latest && latestTimestamp && elapsed >= 0 && elapsed < resetMs) {
       latest.entry.sessionNumber = Number(latest.entry.sessionNumber) || entries.length || 1;
       return latest.entry;
     }
@@ -545,7 +663,7 @@ load() {
     const info = this.getDhikrInfo();
     const entry = {
       count: 0,
-      target: this.state.dhikr.target,
+      target: defaultTarget,
       name: info.name,
       dhikrId,
       recordId: this.createDhikrRecordId(),
@@ -608,7 +726,14 @@ load() {
     if (!targetKey) return;
     this.state.dhikr.selected = targetKey;
     if (select) select.value = targetKey;
-    this.state.dhikr.target = this.getDhikrEntry().target || this.state.dhikr.target;
+    const nextTarget = this.getDhikrTargetById(targetKey);
+    const entry = this.getDhikrEntry();
+    this.state.dhikr.target = (entry && entry.target && (entry.count > 0 || entry.dirty))
+      ? entry.target
+      : nextTarget;
+    if (entry && !entry.dirty && !entry.sheetSynced && Number(entry.count) === 0) {
+      entry.target = nextTarget;
+    }
     this.renderDhikr();
     this.save();
     if (this.isCurrentDhikrDirty()) {
@@ -633,22 +758,34 @@ load() {
       showToast('Tunggu proses simpan dzikir selesai terlebih dahulu.');
       return false;
     }
-    if (this.isCurrentDhikrDirty()) {
-      if (select) select.value = currentKey;
-      const entry = this.getDhikrEntry();
-      const modal = document.getElementById('dhikrDirtyModal');
-      const msg = document.getElementById('dhikrDirtyMessage');
-      if (modal && msg) {
-        this.pendingDhikrSwitchKey = targetKey;
-        msg.textContent = `Hitungan untuk ${entry.name || this.getDhikrInfo().name} (${Number(entry.count) || 0}x) belum disimpan ke spreadsheet. Simpan dulu sebelum pindah?`;
-        if (!modal.open) modal.showModal();
-      } else {
-        this.applyDhikrSwitch(targetKey);
-      }
-      return false;
-    }
+    // Pindah manual tidak menampilkan popup — progres lokal tiap dzikir tetap tersimpan.
     this.applyDhikrSwitch(targetKey);
     return true;
+  },
+
+  openDhikrSaveNextModal() {
+    if (this.dhikrIsSaving) {
+      showToast('Tunggu proses simpan dzikir selesai terlebih dahulu.');
+      return false;
+    }
+    const currentKey = this.state.dhikr.selected;
+    const currentInfo = this.getDhikrInfo();
+    const entry = this.getDhikrEntry();
+    const nextKey = this.getNextDhikrKey();
+    const nextInfo = this.getDhikrInfoById(nextKey);
+    const modal = document.getElementById('dhikrDirtyModal');
+    const msg = document.getElementById('dhikrDirtyMessage');
+    if (modal && msg) {
+      this.pendingDhikrSwitchKey = nextKey;
+      const count = Math.max(0, Number(entry.count) || 0);
+      const nextText = nextKey && nextKey !== currentKey
+        ? ` lalu otomatis lanjut ke ${nextInfo.name}`
+        : '';
+      msg.textContent = `Simpan hitungan ${currentInfo.name} (${count}x) ke spreadsheet${nextText}?`;
+      if (!modal.open) modal.showModal();
+      return true;
+    }
+    return this.saveCurrentDhikrAndNext();
   },
 
   getNextDhikrKey() {
@@ -966,20 +1103,38 @@ load() {
       this.pindahDzikir(select.value);
     });
     const dirtyModal = document.getElementById('dhikrDirtyModal');
+    const switchToNextAfterModal = (targetKey, savedName, wasSaved) => {
+      if (!targetKey || targetKey === this.state.dhikr.selected) return;
+      const searchInput = document.getElementById('dhikrSearchInput');
+      if (searchInput && searchInput.value.trim()) {
+        const nextOpt = Array.from(document.getElementById('dhikrSelect')?.options || [])
+          .find(option => option.value === targetKey);
+        if (nextOpt && nextOpt.hidden) {
+          searchInput.value = '';
+          this.filterDhikrOptions();
+        }
+      }
+      this.applyDhikrSwitch(targetKey);
+      if (wasSaved) {
+        const nextName = this.getDhikrInfo().name;
+        this.setDhikrSyncStatus(`${savedName} tersimpan! Lanjut ke ${nextName}.`, 'synced');
+      }
+    };
     document.getElementById('btnDhikrModalSave')?.addEventListener('click', async () => {
-      const targetKey = this.pendingDhikrSwitchKey;
+      const targetKey = this.pendingDhikrSwitchKey || this.getNextDhikrKey();
+      const savedName = this.getDhikrInfo().name;
       const saved = await this.saveCurrentDhikr();
       if (saved) {
         this.pendingDhikrSwitchKey = null;
         if (dirtyModal && dirtyModal.open) dirtyModal.close();
-        if (targetKey) this.applyDhikrSwitch(targetKey);
+        switchToNextAfterModal(targetKey, savedName, true);
       }
     });
     document.getElementById('btnDhikrModalDiscard')?.addEventListener('click', () => {
-      const targetKey = this.pendingDhikrSwitchKey;
+      const targetKey = this.pendingDhikrSwitchKey || this.getNextDhikrKey();
       this.pendingDhikrSwitchKey = null;
       if (dirtyModal && dirtyModal.open) dirtyModal.close();
-      if (targetKey) this.applyDhikrSwitch(targetKey);
+      switchToNextAfterModal(targetKey, '', false);
     });
     document.getElementById('btnDhikrModalCancel')?.addEventListener('click', () => {
       this.pendingDhikrSwitchKey = null;
@@ -987,6 +1142,21 @@ load() {
     });
     dirtyModal?.addEventListener('cancel', () => {
       this.pendingDhikrSwitchKey = null;
+    });
+    const dhikrMonthPicker = document.getElementById('dhikrHistoryMonthPicker');
+    if (dhikrMonthPicker) {
+      dhikrMonthPicker.value = this.dhikrHistoryMonth;
+      dhikrMonthPicker.addEventListener('change', () => {
+        this.dhikrHistoryMonth = dhikrMonthPicker.value || '';
+        this.dhikrHistoryLimit = 14;
+        this.renderDhikrHistory();
+      });
+    }
+    document.getElementById('btnDhikrHistoryAllMonths')?.addEventListener('click', () => {
+      this.dhikrHistoryMonth = '';
+      if (dhikrMonthPicker) dhikrMonthPicker.value = '';
+      this.dhikrHistoryLimit = 14;
+      this.renderDhikrHistory();
     });
     const targetSelect = document.getElementById('dhikrTargetSelect');
     const customTarget = document.getElementById('dhikrCustomTarget');
@@ -1054,6 +1224,8 @@ load() {
       return;
     }
     this.state.dhikr.target = target;
+    if (!this.state.dhikr.targets || typeof this.state.dhikr.targets !== 'object') this.state.dhikr.targets = {};
+    this.state.dhikr.targets[this.state.dhikr.selected] = target;
     const entry = this.getDhikrEntryForSave();
     entry.target = target;
     entry.updatedAt = new Date().toISOString();
@@ -1099,12 +1271,18 @@ load() {
 
   renderDhikrHistory() {
     const container = document.getElementById('dhikrHistory');
+    const selectedMonth = this.dhikrHistoryMonth || '';
+    const monthPicker = document.getElementById('dhikrHistoryMonthPicker');
+    if (monthPicker && monthPicker.value !== selectedMonth) monthPicker.value = selectedMonth;
     const allDays = Object.keys(this.state.dhikr.days).sort().reverse()
-      .filter(date => Object.values(this.state.dhikr.days[date] || {}).some(entry => Number(entry && entry.count) > 0));
+      .filter(date => (!selectedMonth || date.startsWith(selectedMonth)) &&
+        Object.values(this.state.dhikr.days[date] || {}).some(entry => Number(entry && entry.count) > 0));
     const days = allDays.slice(0, this.dhikrHistoryLimit);
     container.innerHTML = '';
     if (!days.length) {
-      container.innerHTML = '<p class="empty-state">Riwayat dzikir akan muncul setelah hitungan disimpan.</p>';
+      container.innerHTML = selectedMonth
+        ? '<p class="empty-state">Tidak ada riwayat dzikir pada bulan ini. Pilih bulan lain atau tekan "Semua".</p>'
+        : '<p class="empty-state">Riwayat dzikir akan muncul setelah hitungan disimpan.</p>';
       document.getElementById('btnDhikrHistoryMore').classList.add('hidden');
       return;
     }
@@ -1648,6 +1826,21 @@ load() {
   },
 
   bindIbadahProgress() {
+    const monthPicker = document.getElementById('ibadahHistoryMonthPicker');
+    if (monthPicker) {
+      monthPicker.value = this.ibadahHistoryMonth;
+      monthPicker.addEventListener('change', () => {
+        this.ibadahHistoryMonth = monthPicker.value || '';
+        this.ibadahHistoryLimit = 30;
+        this.renderIbadahHistory();
+      });
+    }
+    document.getElementById('btnIbadahHistoryAllMonths')?.addEventListener('click', () => {
+      this.ibadahHistoryMonth = '';
+      if (monthPicker) monthPicker.value = '';
+      this.ibadahHistoryLimit = 30;
+      this.renderIbadahHistory();
+    });
     document.getElementById('btnIbadahHistoryMore').addEventListener('click', () => {
       this.ibadahHistoryLimit += 30;
       this.renderIbadahHistory();
@@ -2112,13 +2305,20 @@ load() {
 
   renderIbadahHistory() {
     const container = document.getElementById('ibadahProgressHistory');
+    const selectedMonth = this.ibadahHistoryMonth || '';
+    const monthPicker = document.getElementById('ibadahHistoryMonthPicker');
+    if (monthPicker && monthPicker.value !== selectedMonth) monthPicker.value = selectedMonth;
     const dates = Array.from(new Set([
       ...Object.keys(this.state.ibadah.reading),
       ...Object.keys(this.state.ibadah.murojaah)
-    ])).sort((a, b) => b.localeCompare(a));
+    ]))
+      .filter(date => !selectedMonth || date.startsWith(selectedMonth))
+      .sort((a, b) => b.localeCompare(a));
     container.innerHTML = '';
     if (!dates.length) {
-      container.innerHTML = '<p class="empty-state">Riwayat akan muncul setelah progres bacaan disimpan.</p>';
+      container.innerHTML = selectedMonth
+        ? '<p class="empty-state">Tidak ada riwayat bacaan/murojaah pada bulan ini. Pilih bulan lain atau tekan "Semua".</p>'
+        : '<p class="empty-state">Riwayat akan muncul setelah progres bacaan disimpan.</p>';
       document.getElementById('btnIbadahHistoryMore').classList.add('hidden');
       return;
     }
@@ -2276,13 +2476,35 @@ load() {
           note: values.note || ''
         };
         if (isMurojaah) {
-          updated.startSurah = values.startSurah;
+          const startSurahObj = typeof QuranModule !== 'undefined' ? QuranModule.findSurah(String(values.startSurah || '')) : null;
+          const endSurahObj = typeof QuranModule !== 'undefined' ? QuranModule.findSurah(String(values.endSurah || '')) : null;
+          updated.startSurah = startSurahObj ? `${startSurahObj.id}. ${startSurahObj.transliteration}` : values.startSurah;
+          updated.startSurahId = startSurahObj ? startSurahObj.id : updated.startSurahId;
           updated.startAyat = Number(values.startAyat) || 1;
-          updated.endSurah = values.endSurah;
+          updated.endSurah = endSurahObj ? `${endSurahObj.id}. ${endSurahObj.transliteration}` : values.endSurah;
+          updated.endSurahId = endSurahObj ? endSurahObj.id : updated.endSurahId;
           updated.endAyat = Number(values.endAyat) || 1;
+          if (endSurahObj) {
+            const pos = this.getIbadahPosition(endSurahObj.id, updated.endAyat);
+            if (pos) {
+              updated.page = pos.page || updated.page;
+              updated.juz = pos.juz || updated.juz;
+              updated.pageAuto = true;
+            }
+          }
         } else {
-          updated.surah = values.surah;
+          const surahObj = typeof QuranModule !== 'undefined' ? QuranModule.findSurah(String(values.surah || '')) : null;
+          updated.surah = surahObj ? `${surahObj.id}. ${surahObj.transliteration}` : values.surah;
+          updated.surahId = surahObj ? surahObj.id : updated.surahId;
           updated.ayat = Number(values.ayat) || 1;
+          if (surahObj) {
+            const pos = this.getIbadahPosition(surahObj.id, updated.ayat);
+            if (pos) {
+              updated.page = pos.page || updated.page;
+              updated.juz = pos.juz || updated.juz;
+              updated.pageAuto = true;
+            }
+          }
         }
         const payload = {
           id: updated.id,
@@ -2346,6 +2568,21 @@ load() {
       event.preventDefault();
       this.addExerciseType();
     });
+    const wellnessMonthPicker = document.getElementById('wellnessHistoryMonthPicker');
+    if (wellnessMonthPicker) {
+      wellnessMonthPicker.value = this.wellnessHistoryMonth;
+      wellnessMonthPicker.addEventListener('change', () => {
+        this.wellnessHistoryMonth = wellnessMonthPicker.value || '';
+        this.wellnessHistoryLimit = 14;
+        this.renderWellnessHistory();
+      });
+    }
+    document.getElementById('btnWellnessHistoryAllMonths')?.addEventListener('click', () => {
+      this.wellnessHistoryMonth = '';
+      if (wellnessMonthPicker) wellnessMonthPicker.value = '';
+      this.wellnessHistoryLimit = 14;
+      this.renderWellnessHistory();
+    });
     document.getElementById('btnWellnessHistoryMore').addEventListener('click', () => {
       this.wellnessHistoryLimit += 14;
       this.renderWellnessHistory();
@@ -2392,12 +2629,15 @@ load() {
       saved_at: savedAt
     };
     const result = await SheetsAPI.mutate('HidupSehatLog', 'create', payload, id);
-    if (result.ok) {
+    if (result && result.ok) {
+      const savedId = String(result.id || id);
+      const savedRow = { ...payload, id: savedId };
       const rows = SheetsAPI.state.HidupSehatLog || [];
-      if (!rows.some(row => String(row.id) === id)) {
-        SheetsAPI.state.HidupSehatLog = [...rows, payload];
+      if (!rows.some(row => String(row.id) === savedId)) {
+        SheetsAPI.state.HidupSehatLog = [...rows, savedRow];
         SheetsAPI.saveCache();
       }
+      return { ...result, id: savedId };
     }
     return result;
   },
@@ -2495,6 +2735,12 @@ load() {
     this.renderWater();
     this.renderWellnessHistory();
     this.syncWellnessRecord(date, 'water', { waterMl, waterTargetMl: targetMl }, savedAt)
+      .then(result => {
+        if (result && result.ok && result.id) {
+          day.waterRecordId = String(result.id);
+          this.save();
+        }
+      })
       .catch(error => {
         console.error('Sinkronisasi progres Hidup Sehat gagal:', error);
         showToast(`Progres air tersimpan lokal, tetapi gagal dikirim ke Sheets: ${error.message}`);
@@ -2578,6 +2824,12 @@ load() {
     }
     this.renderWellness();
     this.syncWellnessRecord(date, 'exercise', { session }, savedAt)
+      .then(result => {
+        if (result && result.ok && result.id) {
+          session.recordId = String(result.id);
+          this.save();
+        }
+      })
       .catch(error => {
         console.error('Sinkronisasi sesi olahraga gagal:', error);
         showToast(`Sesi olahraga tersimpan lokal, tetapi gagal dikirim ke Sheets: ${error.message}`);
@@ -2625,7 +2877,12 @@ load() {
       stretchDone,
       healthyHabitName,
       healthyHabitDone
-    }, savedAt).catch(error => {
+    }, savedAt).then(result => {
+      if (result && result.ok && result.id) {
+        day.healthyRecordId = String(result.id);
+        this.save();
+      }
+    }).catch(error => {
       console.error('Sinkronisasi kebiasaan Hidup Sehat gagal:', error);
       showToast(`Kebiasaan sehat tersimpan lokal, tetapi gagal dikirim ke Sheets: ${error.message}`);
     });
@@ -2774,11 +3031,18 @@ load() {
   renderWellnessHistory() {
     const container = document.getElementById('wellnessHistory');
     this.renderWellnessWeeklyChart();
-    const allDates = Object.keys(this.state.wellness.days).sort().reverse();
+    const selectedMonth = this.wellnessHistoryMonth || '';
+    const monthPicker = document.getElementById('wellnessHistoryMonthPicker');
+    if (monthPicker && monthPicker.value !== selectedMonth) monthPicker.value = selectedMonth;
+    const allDates = Object.keys(this.state.wellness.days)
+      .filter(date => !selectedMonth || date.startsWith(selectedMonth))
+      .sort().reverse();
     const dates = allDates.slice(0, this.wellnessHistoryLimit);
     container.innerHTML = '';
     if (!dates.length) {
-      container.innerHTML = '<p class="empty-state">Riwayat kesehatan akan muncul setelah disimpan.</p>';
+      container.innerHTML = selectedMonth
+        ? '<p class="empty-state">Tidak ada riwayat kesehatan pada bulan ini. Pilih bulan lain atau tekan "Semua".</p>'
+        : '<p class="empty-state">Riwayat kesehatan akan muncul setelah disimpan.</p>';
       document.getElementById('btnWellnessHistoryMore').classList.add('hidden');
       return;
     }

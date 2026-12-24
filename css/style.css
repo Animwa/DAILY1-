@@ -2162,24 +2162,70 @@ html[data-theme="dark"] .danger-btn {
   scrollbar-width: thin;
   padding-bottom: 4px;
   min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.home-habit-scroller.is-week-view {
+  overflow-x: hidden;
+  padding-bottom: 0;
 }
 
 .home-habit-days-strip {
-  display: inline-flex;
+  display: flex;
   align-items: flex-end;
+  width: 100%;
   min-width: max-content;
   gap: 0;
-  padding: 2px 2px 0;
+  padding: 2px 0 0;
+}
+
+.home-habit-days-strip.is-week-view {
+  display: grid;
+  grid-template-columns: repeat(var(--visible-days, 7), minmax(0, 1fr));
+  align-items: end;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 0;
 }
 
 .habit-day-node {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 34px;
-  flex: 0 0 34px;
+  flex: 1 0 32px;
+  width: auto;
+  min-width: 32px;
   gap: 4px;
   position: relative;
+}
+
+.home-habit-days-strip.is-week-view .habit-day-node {
+  flex: initial;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+
+.home-habit-days-strip.is-week-view .habit-day-marker {
+  height: 22px;
+}
+
+.home-habit-days-strip.is-week-view .habit-mini-flame {
+  font-size: clamp(0.9rem, 2.2vw, 1.15rem);
+}
+
+.home-habit-days-strip.is-week-view .habit-streak-line {
+  height: 10px;
+}
+
+.home-habit-days-strip.is-week-view .habit-day-num {
+  font-size: clamp(0.68rem, 1.6vw, 0.78rem);
+}
+
+.home-habit-days-strip.is-week-view .habit-burnt-tag {
+  font-size: 0.6rem;
+  padding: 1px 3px;
 }
 
 .habit-day-marker {
@@ -2411,15 +2457,44 @@ html[data-theme="dark"] .home-habit-best-badge.has-streak {
   }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 480px) {
   .habit-day-node {
-    width: 30px;
-    flex-basis: 30px;
+    flex: 1 0 28px;
+    min-width: 28px;
+  }
+  .home-habit-days-strip.is-week-view .habit-day-node {
+    flex: initial;
+    min-width: 0;
+    gap: 4px;
+  }
+  .home-habit-days-strip.is-week-view .habit-day-marker {
+    height: 19px;
+  }
+  .home-habit-days-strip.is-week-view .habit-mini-flame {
+    font-size: 0.88rem;
+  }
+  .home-habit-days-strip.is-week-view .habit-streak-line {
+    height: 9px;
+  }
+  .home-habit-days-strip.is-week-view .habit-day-num {
+    font-size: 0.66rem;
   }
   .home-habit-summary-col {
-    min-width: 102px;
-    max-width: 118px;
+    min-width: 100px;
+    max-width: 116px;
     padding-left: 8px;
+  }
+}
+
+@media (max-width: 360px) {
+  .home-habit-days-strip.is-week-view .habit-burnt-tag {
+    font-size: 0.56rem;
+    padding: 0 2px;
+  }
+  .home-habit-summary-col {
+    min-width: 92px;
+    max-width: 106px;
+    padding-left: 6px;
   }
 }
 
@@ -2429,4 +2504,187 @@ html[data-theme="dark"] .home-habit-best-badge.has-streak {
   .home-habit-best-badge.has-streak {
     animation: none;
   }
+}
+
+/* Filter bulan & pekan pada Beranda Habit */
+.home-habit-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.home-habit-controls .field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.home-habit-controls input,
+.home-habit-controls select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  font-size: 0.8rem;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+@media (max-width: 420px) {
+  .home-habit-controls {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Baris filter bulan pada riwayat */
+.history-month-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.history-month-row .field-label {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.history-month-row input[type="month"] {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 6px 9px;
+  font-size: 0.82rem;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Pencarian & dropdown habit (nama + panduan) */
+.habit-search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.habit-search-control {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.habit-search-control input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.habit-search-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgba(15, 31, 24, 0.16);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.habit-search-option {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.habit-search-option:hover,
+.habit-search-option:focus-visible {
+  background: var(--surface-alt);
+  border-color: var(--border);
+  outline: none;
+}
+
+.habit-search-option.is-selected {
+  background: rgba(15, 92, 76, 0.12);
+  border-color: var(--primary);
+}
+
+.habit-search-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.habit-search-option-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.habit-search-option-guide {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+html[data-theme="dark"] .habit-search-dropdown {
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="dark"] .habit-search-option.is-selected {
+  background: rgba(45, 212, 191, 0.14);
+}
+
+/* Badge target custom pada kartu dzikir bersama */
+.dhikr-target-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  margin: 2px 0 6px;
+}
+
+html[data-theme="dark"] .dhikr-target-badge {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(110, 231, 183, 0.35);
 }
