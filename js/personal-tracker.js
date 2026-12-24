@@ -1,6 +1,26 @@
 const PersonalTrackerModule = {
+  defaultDhikrTargets: {
+    subhanallah: 33,
+    alhamdulillah: 33,
+    'allahu-akbar': 33,
+    astaghfirullah: 33,
+    tahlil: 33
+  },
   state: {
-    dhikr: { selected: 'subhanallah', custom: { name: '', latin: '', arabic: '', meaning: '' }, target: 33, targets: {}, sound: false, days: {} },
+    dhikr: {
+      selected: 'subhanallah',
+      custom: { name: '', latin: '', arabic: '', meaning: '' },
+      target: 33,
+      targets: {
+        subhanallah: 33,
+        alhamdulillah: 33,
+        'allahu-akbar': 33,
+        astaghfirullah: 33,
+        tahlil: 33
+      },
+      sound: false,
+      days: {}
+    },
     cycle: { startDate: '', cycleLength: 28, periodLength: 5, days: {}, private: false, settingsUpdatedAt: '', pendingDeletes: [] },
     ibadah: { reading: {}, murojaah: {} },
     wellness: { targetMl: 2000, days: {} }
@@ -85,7 +105,7 @@ load() {
         }
         const target = Number(this.state.dhikr.target);
         this.state.dhikr.target = Number.isInteger(target) && target >= 1 && target <= 100000 ? target : 33;
-        const normalizedTargets = {};
+        const normalizedTargets = { ...this.defaultDhikrTargets };
         if (validObject(saved.dhikr.targets)) {
           Object.keys(saved.dhikr.targets).forEach(key => {
             const t = Number(saved.dhikr.targets[key]);
@@ -107,8 +127,10 @@ load() {
               delete this.state.dhikr.days[date][id];
             } else {
               entry.count = Number.isInteger(count) && count >= 0 ? count : 0;
-              entry.target = Number.isInteger(entryTarget) && entryTarget >= 1 && entryTarget <= 100000 ? entryTarget : this.state.dhikr.target;
               const identity = String(entry.dhikrId || id);
+              entry.target = Number.isInteger(entryTarget) && entryTarget >= 1 && entryTarget <= 100000
+                ? entryTarget
+                : (this.defaultDhikrTargets[identity] || this.state.dhikr.target);
               const info = this.getDhikrInfoById(identity);
               const existingName = String(entry.name || '').trim();
               if (!existingName || existingName === info.latin || /^[=+\-@\t\r]/.test(existingName)) {
@@ -500,6 +522,9 @@ load() {
       if (Number.isInteger(localTarget) && localTarget >= 1 && localTarget <= 100000) {
         return localTarget;
       }
+    }
+    if (Object.prototype.hasOwnProperty.call(this.defaultDhikrTargets, id)) {
+      return this.defaultDhikrTargets[id];
     }
     const fallback = Number(this.state.dhikr.target);
     return Number.isInteger(fallback) && fallback >= 1 && fallback <= 100000 ? fallback : 33;
